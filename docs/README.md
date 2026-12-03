@@ -1,6 +1,6 @@
 ﻿# Documentation Index
 
-Last updated: 2026-10-07
+Last updated: 2026-12-03
 
 This folder is the single source of truth for product, operations, data contracts, and roadmap.
 
@@ -11,6 +11,7 @@ This folder is the single source of truth for product, operations, data contract
 - `02_DATA_MODEL_AND_CONTRACTS.md`: fiche data model and field-level semantics (HACCP/storage/label).
 - `03_ROADMAP.md`: current priorities and phased evolution.
 - `COOKOPS_INTEGRATION_CONTRACT.md`: integration contract between CookOps and fiches-recettes.
+- `04_ANALISI_MIGLIORAMENTI.md`: analisi del 3/12/2026 – priorità di sviluppo (margine, storico prezzi, rese, sotto-ricette) e confronto con il mercato.
 
 ## Legal
 - `LEGAL/README.md`
