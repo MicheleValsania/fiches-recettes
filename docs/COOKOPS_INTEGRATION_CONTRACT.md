@@ -144,3 +144,44 @@ Ingredient reference inside fiche:
   "supplierProductId": "PRODUCT_UUID"
 }
 ```
+
+## Purchase prices from CookOps invoices (since December 2026)
+
+CookOps pushes the real purchase price of every validated invoice line. Fiches stays
+the owner of the product catalog and of the theoretical food cost.
+
+`POST /api/integration/supplier-prices` — `X-Service-Token` only (403 for user sessions).
+
+```json
+{
+  "updates": [
+    {
+      "ref": "cookops:invoice-line:<uuid>",
+      "fiches_product_id": "<optional Fiches product id>",
+      "fiches_supplier_id": "<optional Fiches supplier id>",
+      "supplier_name": "METRO",
+      "supplier_code": "B01",
+      "unit_price": "11.80",
+      "unit": "kg",
+      "pack_qty": "5",
+      "pack_unit": "l",
+      "effective_date": "2026-12-03",
+      "document_ref": "FAC-001"
+    }
+  ]
+}
+```
+
+Rules:
+- Product resolution: `fiches_product_id`, otherwise supplier (id or normalized name) + `source_code`
+  (case and spaces ignored). Never by product name. Several matches → `ambiguous`.
+- The price is converted to the product unit (kg/g, l/cl/ml; pc ↔ measure through `pack_qty`/`pack_unit`).
+  Incompatible units → `unit_mismatch`, the product is not touched.
+- `ref` is idempotent (`duplicate`); an update older than the last applied invoice is `stale`.
+- Every change is stored in `supplier_product_price_history` (sources `manual`, `csv`, `cookops`).
+  CookOps changes with |variation| ≥ `PRICE_CHANGE_ALERT_PCT` (default 15) are flagged.
+- Result statuses: `updated`, `unchanged`, `not_found`, `ambiguous`, `unit_mismatch`, `stale`,
+  `duplicate`, `invalid`. Maximum 500 updates per call, applied in one transaction.
+
+User endpoints: `GET /api/price-changes?pending=true|false`, `POST /api/price-changes/:id/acknowledge`,
+`GET /api/suppliers/:id/products/:productId/price-history`.

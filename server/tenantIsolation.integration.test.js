@@ -2,96 +2,24 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import test from "node:test";
 
-import pg from "pg";
-
-const testDatabaseUrl = process.env.TEST_DATABASE_URL || "";
-const localHosts = new Set(["localhost", "127.0.0.1", "::1"]);
-
-async function request(baseUrl, path, { method = "GET", token = "", body } = {}) {
-  const response = await fetch(`${baseUrl}${path}`, {
-    method,
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const payload = await response.json();
-  return { response, payload };
-}
+import {
+  loginLegacy,
+  registerTenant,
+  request,
+  startIntegrationServer,
+  testDatabaseUrl,
+} from "./integrationHarness.js";
 
 test(
   "CRUD routes isolate fiches, suppliers, products and categories by tenant",
   { skip: !testDatabaseUrl, timeout: 30_000 },
   async (t) => {
-    const adminUrl = new URL(testDatabaseUrl);
-    assert.ok(
-      localHosts.has(adminUrl.hostname),
-      "Integration tests only accept a local TEST_DATABASE_URL."
-    );
-
-    const databaseName = `fiches_test_${crypto.randomBytes(6).toString("hex")}`;
-    const { Pool } = pg;
-    const admin = new Pool({ connectionString: adminUrl.toString() });
-    await admin.query(`CREATE DATABASE "${databaseName}"`);
-
-    let appPool;
-    let server;
-    t.after(async () => {
-      if (server) await new Promise((resolve) => server.close(resolve));
-      if (appPool) await appPool.end();
-      await admin.query(
-        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()",
-        [databaseName]
-      );
-      await admin.query(`DROP DATABASE IF EXISTS "${databaseName}"`);
-      await admin.end();
+    const { baseUrl, pool: appPool } = await startIntegrationServer(t);
+    const tokenA = await loginLegacy(baseUrl);
+    const { token: tokenB, tenantId: tenantBId } = await registerTenant(baseUrl, {
+      email: "owner-b@example.test",
+      organizationName: "Tenant B",
     });
-
-    process.env.SERVER_IMPORT_ONLY = "true";
-    process.env.AUTH_DISABLED = "false";
-    process.env.LEGACY_LOGIN_ENABLED = "true";
-    process.env.APP_PASSWORD = "local-integration-password";
-    process.env.AUTH_TOKEN_SECRET = "local-integration-signing-secret";
-    process.env.FICHES_SERVICE_TOKEN = "local-integration-service-token";
-    process.env.REGISTRATION_ENABLED = "true";
-    process.env.REGISTRATION_INVITE_CODE = "local-integration-invite";
-    process.env.DEFAULT_TENANT_ID = "00000000-0000-4000-8000-000000000001";
-    process.env.DEFAULT_TENANT_SLUG = "tenant-a";
-    process.env.DEFAULT_TENANT_NAME = "Tenant A";
-    process.env.PGHOST = adminUrl.hostname;
-    process.env.PGPORT = adminUrl.port || "5432";
-    process.env.PGUSER = decodeURIComponent(adminUrl.username);
-    process.env.PGPASSWORD = decodeURIComponent(adminUrl.password);
-    process.env.PGDATABASE = databaseName;
-
-    const serverModule = await import(`./index.js?integration=${Date.now()}`);
-    appPool = serverModule.pool;
-    server = await serverModule.startServer(0);
-    const address = server.address();
-    assert.ok(address && typeof address === "object");
-    const baseUrl = `http://127.0.0.1:${address.port}`;
-
-    const tenantALogin = await request(baseUrl, "/api/auth/login", {
-      method: "POST",
-      body: { password: "local-integration-password" },
-    });
-    assert.equal(tenantALogin.response.status, 200);
-    const tokenA = tenantALogin.payload.token;
-
-    const tenantBRegistration = await request(baseUrl, "/api/auth/register", {
-      method: "POST",
-      body: {
-        inviteCode: "local-integration-invite",
-        email: "owner-b@example.test",
-        password: "tenant-b-password-123",
-        displayName: "Owner B",
-        organizationName: "Tenant B",
-      },
-    });
-    assert.equal(tenantBRegistration.response.status, 201);
-    const tokenB = tenantBRegistration.payload.token;
-    const tenantBId = tenantBRegistration.payload.tenant.id;
 
     const sharedFicheId = crypto.randomUUID();
     const ficheA = {

@@ -41,6 +41,8 @@ export async function listSupplierProducts(supplierId: string): Promise<Supplier
   return res.json();
 }
 
+export type PriceSource = "manual" | "csv";
+
 export async function upsertSupplierProduct(
   supplierId: string,
   name: string,
@@ -48,12 +50,13 @@ export async function upsertSupplierProduct(
   sourcePrice: number | null,
   sourceUnit: string | null,
   unitPrice: number | null,
-  unit: string | null
+  unit: string | null,
+  priceSource: PriceSource = "manual"
 ): Promise<SupplierProduct> {
   const res = await apiFetch(`${API_BASE}/suppliers/${supplierId}/products`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, supplierCode, sourcePrice, sourceUnit, unitPrice, unit }),
+    body: JSON.stringify({ name, supplierCode, sourcePrice, sourceUnit, unitPrice, unit, priceSource }),
   });
   if (!res.ok) throw new Error("Errore salvataggio prodotto fornitore");
   return res.json();
@@ -115,4 +118,34 @@ export async function deleteSupplierProduct(supplierId: string, productId: strin
     method: "DELETE",
   });
   if (!res.ok) throw new Error("Errore eliminazione prodotto");
+}
+
+export type PriceChange = {
+  id: string;
+  productId: string;
+  productName: string;
+  supplierId: string;
+  supplierName: string;
+  previousUnitPrice: number | string | null;
+  unitPrice: number | string | null;
+  unit: string | null;
+  changePct: number | string | null;
+  source: "manual" | "csv" | "cookops";
+  documentRef: string | null;
+  effectiveDate: string | null;
+  flagged: boolean;
+  acknowledgedAt: string | null;
+  createdAt: string;
+  affectedFiches: number;
+};
+
+export async function listPriceChanges(pendingOnly: boolean): Promise<PriceChange[]> {
+  const res = await apiFetch(`${API_BASE}/price-changes?pending=${pendingOnly ? "true" : "false"}&limit=100`);
+  if (!res.ok) throw new Error("Errore variazioni prezzi");
+  return res.json();
+}
+
+export async function acknowledgePriceChange(changeId: string): Promise<void> {
+  const res = await apiFetch(`${API_BASE}/price-changes/${changeId}/acknowledge`, { method: "POST" });
+  if (!res.ok) throw new Error("Errore conferma variazione prezzo");
 }
