@@ -2130,6 +2130,15 @@ export default function App() {
               </button>
             </div>
 
+            {(() => {
+              const missingCodes = supplierProducts.filter((product) => !product.supplierCode?.trim()).length;
+              return missingCodes > 0 ? (
+                <div className="toolbar-hint missing-codes-hint">
+                  {t(lang, "app.missingSupplierCodes", { count: missingCodes })}
+                </div>
+              ) : null;
+            })()}
+
             <div className="library-list supplier-products-list">
               {filteredSupplierProducts.length === 0 ? (
                 <div className="library-empty">{t(lang, "app.noSupplierProducts")}</div>
@@ -2137,7 +2146,7 @@ export default function App() {
                 filteredSupplierProducts.map((product) => (
                   <div key={product.id} className="library-card supplier-product">
                     <input
-                        className="input"
+                        className={`input ${product.supplierCode?.trim() ? "" : "input-missing-code"}`}
                         value={supplierProductEdits[product.id]?.supplierCode ?? ""}
                         onChange={(e) =>
                           setSupplierProductEdits((prev) => ({
