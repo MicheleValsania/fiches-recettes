@@ -6,6 +6,7 @@ import "./print.css";
 import type { FicheTechnique, IngredientLine } from "./types/fiche";
 import FicheForm from "./components/FicheForm";
 import PriceChangesPanel from "./components/PriceChangesPanel";
+import PriceHistory from "./components/PriceHistory";
 import FichePreview from "./components/FichePreview";
 import AuthPortal from "./components/AuthPortal";
 import OnboardingHub, {
@@ -285,6 +286,7 @@ export default function App() {
   const [allProductsQuery, setAllProductsQuery] = useState("");
   const [priceIndex, setPriceIndex] = useState<PriceIndex>({ byProductId: {}, bySupplierKey: {} });
   const [subRecipeCosts, setSubRecipeCosts] = useState<Record<string, SubRecipeCost>>({});
+  const [openPriceHistory, setOpenPriceHistory] = useState<Record<string, boolean>>({});
 
   const updateOnboarding = (next: OnboardingState) => {
     setOnboarding(next);
@@ -2094,11 +2096,11 @@ export default function App() {
                 onChange={(e) => setNewProductSourceUnit(e.target.value)}
               >
                 <option value="">{t(lang, "app.originalUnitLabel")}</option>
-                <option value="kg">EUR//kg</option>
-                <option value="g">EUR//g</option>
-                <option value="l">EUR//l</option>
-                <option value="ml">EUR//ml</option>
-                <option value="cl">EUR//cl</option>
+                <option value="kg">EUR/kg</option>
+                <option value="g">EUR/g</option>
+                <option value="l">EUR/l</option>
+                <option value="ml">EUR/ml</option>
+                <option value="cl">EUR/cl</option>
                 <option value="pc">EUR/pz</option>
               </select>
               <input
@@ -2116,11 +2118,11 @@ export default function App() {
                 onChange={(e) => setNewProductUnit(e.target.value)}
               >
                 <option value="">{t(lang, "app.unitLabel")}</option>
-                <option value="kg">EUR//kg</option>
-                <option value="g">EUR//g</option>
-                <option value="l">EUR//l</option>
-                <option value="ml">EUR//ml</option>
-                <option value="cl">EUR//cl</option>
+                <option value="kg">EUR/kg</option>
+                <option value="g">EUR/g</option>
+                <option value="l">EUR/l</option>
+                <option value="ml">EUR/ml</option>
+                <option value="cl">EUR/cl</option>
                 <option value="pc">EUR/pz</option>
               </select>
               <button className="btn btn-primary supplier-add-btn" onClick={onAddSupplierProduct} disabled={dbBusy}>
@@ -2237,11 +2239,11 @@ export default function App() {
                         }}
                       >
                         <option value="">{t(lang, "app.originalUnitLabel")}</option>
-                        <option value="kg">EUR//kg</option>
-                        <option value="g">EUR//g</option>
-                        <option value="l">EUR//l</option>
-                        <option value="ml">EUR//ml</option>
-                        <option value="cl">EUR//cl</option>
+                        <option value="kg">EUR/kg</option>
+                        <option value="g">EUR/g</option>
+                        <option value="l">EUR/l</option>
+                        <option value="ml">EUR/ml</option>
+                        <option value="cl">EUR/cl</option>
                         <option value="pc">EUR/pz</option>
                       </select>
                       <input
@@ -2301,11 +2303,11 @@ export default function App() {
                         }}
                       >
                         <option value="">{t(lang, "app.unitLabel")}</option>
-                        <option value="kg">EUR//kg</option>
-                        <option value="g">EUR//g</option>
-                        <option value="l">EUR//l</option>
-                        <option value="ml">EUR//ml</option>
-                        <option value="cl">EUR//cl</option>
+                        <option value="kg">EUR/kg</option>
+                        <option value="g">EUR/g</option>
+                        <option value="l">EUR/l</option>
+                        <option value="ml">EUR/ml</option>
+                        <option value="cl">EUR/cl</option>
                         <option value="pc">EUR/pz</option>
                       </select>
                       <button
@@ -2317,12 +2319,32 @@ export default function App() {
                       </button>
                       <button
                         className="btn btn-ghost"
+                        type="button"
+                        aria-expanded={Boolean(openPriceHistory[product.id])}
+                        onClick={() =>
+                          setOpenPriceHistory((prev) => ({ ...prev, [product.id]: !prev[product.id] }))
+                        }
+                      >
+                        {t(lang, openPriceHistory[product.id] ? "priceHistory.hide" : "priceHistory.show")}
+                      </button>
+                      <button
+                        className="btn btn-ghost"
                         onClick={() => onDeleteSupplierProduct(product.id)}
                         disabled={dbBusy}
                       >
                         {t(lang, "app.delete")}
                       </button>
                     </div>
+                    {openPriceHistory[product.id] ? (
+                      <div className="supplier-product-history">
+                        <PriceHistory
+                          lang={lang}
+                          supplierId={product.supplierId}
+                          productId={product.id}
+                          refreshKey={product.updatedAt}
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 ))
               )}

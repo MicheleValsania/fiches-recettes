@@ -149,3 +149,26 @@ export async function acknowledgePriceChange(changeId: string): Promise<void> {
   const res = await apiFetch(`${API_BASE}/price-changes/${changeId}/acknowledge`, { method: "POST" });
   if (!res.ok) throw new Error("Errore conferma variazione prezzo");
 }
+
+export type PriceHistoryEntry = {
+  id: string;
+  previousUnitPrice: number | string | null;
+  previousUnit: string | null;
+  unitPrice: number | string | null;
+  unit: string | null;
+  changePct: number | string | null;
+  source: "manual" | "csv" | "cookops";
+  sourceUnitPrice: number | string | null;
+  sourceUnit: string | null;
+  documentRef: string | null;
+  effectiveDate: string | null;
+  flagged: boolean;
+  acknowledgedAt: string | null;
+  createdAt: string;
+};
+
+export async function getPriceHistory(supplierId: string, productId: string): Promise<PriceHistoryEntry[]> {
+  const res = await apiFetch(`${API_BASE}/suppliers/${supplierId}/products/${productId}/price-history`);
+  if (!res.ok) throw new Error("Errore storico prezzi");
+  return res.json();
+}

@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { localeByLang, t, type Lang } from "../i18n";
 import { formatCurrency } from "../utils/costing";
+import { formatChangePct, toNumber } from "../utils/priceFormat";
 import { acknowledgePriceChange, listPriceChanges, type PriceChange } from "../utils/suppliers";
 
 type Props = {
   lang: Lang;
 };
-
-function toNumber(value: number | string | null): number | null {
-  if (value == null || value === "") return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
 
 export default function PriceChangesPanel({ lang }: Props) {
   const [showAll, setShowAll] = useState(false);
@@ -92,10 +87,7 @@ export default function PriceChangesPanel({ lang }: Props) {
                     {unitSuffix}
                   </strong>
                   {pct != null ? (
-                    <span className={`price-change-pct ${pct > 0 ? "is-up" : "is-down"}`}>
-                      {pct > 0 ? "+" : ""}
-                      {pct.toFixed(1)}%
-                    </span>
+                    <span className={`price-change-pct ${pct > 0 ? "is-up" : "is-down"}`}>{formatChangePct(pct)}</span>
                   ) : null}
                 </div>
                 <div className="price-change-meta muted">
