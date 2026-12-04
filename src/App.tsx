@@ -5,6 +5,7 @@ import "./print.css";
 
 import type { FicheTechnique, IngredientLine } from "./types/fiche";
 import FicheForm from "./components/FicheForm";
+import PriceChangesPanel from "./components/PriceChangesPanel";
 import FichePreview from "./components/FichePreview";
 import AuthPortal from "./components/AuthPortal";
 import OnboardingHub, {
@@ -911,7 +912,8 @@ export default function App() {
           sourcePrice,
           sourceUnit,
           unitPrice,
-          unit
+          unit,
+          "csv"
         );
         if (created && productsCache.has(supplier.id)) {
           const list = productsCache.get(supplier.id) || [];
@@ -1879,6 +1881,8 @@ export default function App() {
             </div>
 
             {importStatus ? <div className="toolbar-hint">{importStatus}</div> : null}
+
+            <PriceChangesPanel lang={lang} />
 
             <div className="supplier-add supplier-add--simple">
               <input

@@ -6,6 +6,12 @@ import { createAuth, createLoginAttemptTracker, safeEqual } from "./auth.js";
 import { asyncRoute } from "./http.js";
 import { hashPassword, verifyPassword } from "./passwords.js";
 import { createSessionValidator } from "./sessionAccess.js";
+import {
+  MAX_SERVICE_PRICE_UPDATES,
+  applyServicePriceUpdates,
+  ensurePriceHistorySchema,
+  recordPriceChange,
+} from "./prices.js";
 
 const app = express();
 const route = (method, path, handler) => app[method](path, asyncRoute(handler));
@@ -26,6 +32,10 @@ const requestedTokenTtl = Number(process.env.AUTH_TOKEN_TTL_SECONDS || 8 * 60 * 
 const tokenTtlSeconds = Number.isFinite(requestedTokenTtl) && requestedTokenTtl > 0
   ? requestedTokenTtl
   : 8 * 60 * 60;
+const requestedPriceAlertPct = Number(process.env.PRICE_CHANGE_ALERT_PCT || 15);
+const priceChangeAlertPct = Number.isFinite(requestedPriceAlertPct) && requestedPriceAlertPct > 0
+  ? requestedPriceAlertPct
+  : 15;
 
 if (legacyLoginEnabled && !appPassword) {
   throw new Error("APP_PASSWORD is required when LEGACY_LOGIN_ENABLED is active.");
@@ -490,6 +500,7 @@ async function bootstrapSchema() {
       END $$;
     `);
 
+    await ensurePriceHistorySchema(client);
     await seedCategories(client, defaultTenantId);
     await client.query("COMMIT");
   } catch (error) {
@@ -888,6 +899,35 @@ route("get", "/api/suppliers/:id/products", async (req, res) => {
   res.json(rows);
 });
 
+const SUPPLIER_PRODUCT_COLUMNS = `id,
+              supplier_id AS "supplierId",
+              name,
+              source_code AS "supplierCode",
+              source_price AS "sourcePrice",
+              source_unit AS "sourceUnit",
+              unit_price AS "unitPrice",
+              unit,
+              updated_at AS "updatedAt"`;
+
+function priceSourceFrom(req) {
+  return req.body?.priceSource === "csv" ? "csv" : "manual";
+}
+
+async function withTransaction(work) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 route("post", "/api/suppliers/:id/products", async (req, res) => {
   const supplierId = req.params.id;
   const targetTenantId = tenantId(req);
@@ -902,38 +942,47 @@ route("post", "/api/suppliers/:id/products", async (req, res) => {
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
 
-  const { rows: suppliers } = await pool.query(
-    "SELECT id FROM suppliers WHERE id = $1 AND tenant_id = $2",
-    [supplierId, targetTenantId]
-  );
-  if (!suppliers[0]) return res.status(404).json({ error: "Supplier not found" });
+  const result = await withTransaction(async (client) => {
+    const { rows: suppliers } = await client.query(
+      "SELECT id FROM suppliers WHERE id = $1 AND tenant_id = $2",
+      [supplierId, targetTenantId]
+    );
+    if (!suppliers[0]) return null;
 
-  const { rows } = await pool.query(
-    `
-    INSERT INTO supplier_products (
-      id, tenant_id, supplier_id, name, source_code, source_price, source_unit, unit_price, unit, updated_at
-    )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-    ON CONFLICT (tenant_id, supplier_id, name) DO UPDATE SET
-      source_code = EXCLUDED.source_code,
-      source_price = EXCLUDED.source_price,
-      source_unit = EXCLUDED.source_unit,
-      unit_price = EXCLUDED.unit_price,
-      unit = EXCLUDED.unit,
-      updated_at = EXCLUDED.updated_at
-    RETURNING id,
-              supplier_id AS "supplierId",
-              name,
-              source_code AS "supplierCode",
-              source_price AS "sourcePrice",
-              source_unit AS "sourceUnit",
-              unit_price AS "unitPrice",
-              unit,
-              updated_at AS "updatedAt";
-  `,
-    [id, targetTenantId, supplierId, name, supplierCode, sourcePrice, sourceUnit, unitPrice, unit, now]
-  );
-  res.json(rows[0]);
+    const { rows: previousRows } = await client.query(
+      `SELECT unit_price AS "unitPrice", unit FROM supplier_products
+       WHERE tenant_id = $1 AND supplier_id = $2 AND name = $3
+       FOR UPDATE`,
+      [targetTenantId, supplierId, name]
+    );
+    const { rows } = await client.query(
+      `
+      INSERT INTO supplier_products (
+        id, tenant_id, supplier_id, name, source_code, source_price, source_unit, unit_price, unit, updated_at
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      ON CONFLICT (tenant_id, supplier_id, name) DO UPDATE SET
+        source_code = EXCLUDED.source_code,
+        source_price = EXCLUDED.source_price,
+        source_unit = EXCLUDED.source_unit,
+        unit_price = EXCLUDED.unit_price,
+        unit = EXCLUDED.unit,
+        updated_at = EXCLUDED.updated_at
+      RETURNING ${SUPPLIER_PRODUCT_COLUMNS};
+    `,
+      [id, targetTenantId, supplierId, name, supplierCode, sourcePrice, sourceUnit, unitPrice, unit, now]
+    );
+    await recordPriceChange(client, {
+      tenantId: targetTenantId,
+      productId: rows[0].id,
+      previous: previousRows[0] || null,
+      next: { unitPrice, unit },
+      source: priceSourceFrom(req),
+    });
+    return rows[0];
+  });
+  if (!result) return res.status(404).json({ error: "Supplier not found" });
+  res.json(result);
 });
 
 route("put", "/api/suppliers/:id/products/:productId", async (req, res) => {
@@ -947,30 +996,141 @@ route("put", "/api/suppliers/:id/products/:productId", async (req, res) => {
   const unit = req.body?.unit ?? null;
   const now = new Date().toISOString();
 
+  const result = await withTransaction(async (client) => {
+    const { rows: previousRows } = await client.query(
+      `SELECT unit_price AS "unitPrice", unit FROM supplier_products
+       WHERE id = $1 AND supplier_id = $2 AND tenant_id = $3
+       FOR UPDATE`,
+      [productId, supplierId, targetTenantId]
+    );
+    if (!previousRows[0]) return null;
+    const { rows } = await client.query(
+      `
+      UPDATE supplier_products
+      SET source_code = $1,
+          source_price = $2,
+          source_unit = $3,
+          unit_price = $4,
+          unit = $5,
+          updated_at = $6
+      WHERE id = $7 AND supplier_id = $8 AND tenant_id = $9
+      RETURNING ${SUPPLIER_PRODUCT_COLUMNS};
+    `,
+      [supplierCode, sourcePrice, sourceUnit, unitPrice, unit, now, productId, supplierId, targetTenantId]
+    );
+    await recordPriceChange(client, {
+      tenantId: targetTenantId,
+      productId,
+      previous: previousRows[0],
+      next: { unitPrice, unit },
+      source: priceSourceFrom(req),
+    });
+    return rows[0];
+  });
+  if (!result) return res.status(404).json({ error: "Not found" });
+  res.json(result);
+});
+
+route("get", "/api/suppliers/:id/products/:productId/price-history", async (req, res) => {
   const { rows } = await pool.query(
-    `
-    UPDATE supplier_products
-    SET source_code = $1,
-        source_price = $2,
-        source_unit = $3,
-        unit_price = $4,
-        unit = $5,
-        updated_at = $6
-    WHERE id = $7 AND supplier_id = $8 AND tenant_id = $9
-    RETURNING id,
-              supplier_id AS "supplierId",
-              name,
-              source_code AS "supplierCode",
-              source_price AS "sourcePrice",
-              source_unit AS "sourceUnit",
-              unit_price AS "unitPrice",
-              unit,
-              updated_at AS "updatedAt";
-  `,
-    [supplierCode, sourcePrice, sourceUnit, unitPrice, unit, now, productId, supplierId, targetTenantId]
+    `SELECT history.id,
+            history.previous_unit_price AS "previousUnitPrice",
+            history.previous_unit AS "previousUnit",
+            history.unit_price AS "unitPrice",
+            history.unit,
+            history.change_pct AS "changePct",
+            history.source,
+            history.source_unit_price AS "sourceUnitPrice",
+            history.source_unit AS "sourceUnit",
+            history.document_ref AS "documentRef",
+            history.effective_date AS "effectiveDate",
+            history.flagged,
+            history.acknowledged_at AS "acknowledgedAt",
+            history.created_at AS "createdAt"
+     FROM supplier_product_price_history AS history
+     JOIN supplier_products AS product ON product.id = history.supplier_product_id
+     WHERE history.tenant_id = $1 AND product.id = $2 AND product.supplier_id = $3
+     ORDER BY history.created_at DESC
+     LIMIT 100`,
+    [tenantId(req), req.params.productId, req.params.id]
+  );
+  res.json(rows);
+});
+
+route("get", "/api/price-changes", async (req, res) => {
+  const onlyPending = req.query.pending !== "false";
+  const requestedLimit = Number(req.query.limit || 100);
+  const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(Math.trunc(requestedLimit), 1), 500) : 100;
+  const { rows } = await pool.query(
+    `SELECT history.id,
+            history.supplier_product_id AS "productId",
+            product.name AS "productName",
+            supplier.id AS "supplierId",
+            supplier.name AS "supplierName",
+            history.previous_unit_price AS "previousUnitPrice",
+            history.unit_price AS "unitPrice",
+            history.unit,
+            history.change_pct AS "changePct",
+            history.source,
+            history.document_ref AS "documentRef",
+            history.effective_date AS "effectiveDate",
+            history.flagged,
+            history.acknowledged_at AS "acknowledgedAt",
+            history.created_at AS "createdAt",
+            (
+              SELECT count(*)::int
+              FROM fiches AS fiche
+              WHERE fiche.tenant_id = history.tenant_id
+                AND jsonb_typeof(fiche.data->'ingredients') = 'array'
+                AND EXISTS (
+                  SELECT 1 FROM jsonb_array_elements(fiche.data->'ingredients') AS ing
+                  WHERE ing->>'supplierProductId' = history.supplier_product_id
+                )
+            ) AS "affectedFiches"
+     FROM supplier_product_price_history AS history
+     JOIN supplier_products AS product ON product.id = history.supplier_product_id
+     JOIN suppliers AS supplier ON supplier.id = product.supplier_id
+     WHERE history.tenant_id = $1
+       AND history.source = 'cookops'
+       AND ($2::boolean = false OR (history.flagged AND history.acknowledged_at IS NULL))
+     ORDER BY history.created_at DESC
+     LIMIT $3`,
+    [tenantId(req), onlyPending, limit]
+  );
+  res.json(rows);
+});
+
+route("post", "/api/price-changes/:changeId/acknowledge", async (req, res) => {
+  const { rows } = await pool.query(
+    `UPDATE supplier_product_price_history
+     SET acknowledged_at = COALESCE(acknowledged_at, now())
+     WHERE id = $1 AND tenant_id = $2
+     RETURNING id, acknowledged_at AS "acknowledgedAt"`,
+    [req.params.changeId, tenantId(req)]
   );
   if (!rows[0]) return res.status(404).json({ error: "Not found" });
   res.json(rows[0]);
+});
+
+route("post", "/api/integration/supplier-prices", async (req, res) => {
+  if (req.auth?.kind !== "service") {
+    return res.status(403).json({ ok: false, error: "service_token_required" });
+  }
+  const updates = req.body?.updates;
+  if (!Array.isArray(updates) || updates.length === 0) {
+    return res.status(400).json({ ok: false, error: "updates_required" });
+  }
+  if (updates.length > MAX_SERVICE_PRICE_UPDATES) {
+    return res.status(413).json({ ok: false, error: "too_many_updates", max: MAX_SERVICE_PRICE_UPDATES });
+  }
+  const outcome = await withTransaction((client) =>
+    applyServicePriceUpdates(client, {
+      tenantId: tenantId(req),
+      updates,
+      thresholdPct: priceChangeAlertPct,
+    })
+  );
+  res.json({ ok: true, threshold_pct: priceChangeAlertPct, ...outcome });
 });
 
 route("put", "/api/suppliers/:id/products/:productId/name", async (req, res) => {
