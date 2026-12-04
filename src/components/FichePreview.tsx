@@ -1,5 +1,11 @@
 import type { FicheTechnique, IngredientLine } from "../types/fiche";
-import { computeFoodCostSummary, computeIngredientCost, formatCurrency } from "../utils/costing";
+import {
+  computeFicheUnitCost,
+  computeFoodCostSummary,
+  computeIngredientCost,
+  computeSellingMetrics,
+  formatCurrency,
+} from "../utils/costing";
 import { localeByLang, t, type Lang } from "../i18n";
 
 type Props = {
@@ -30,6 +36,8 @@ export default function FichePreview({ fiche, lang, getPriceForIngredient }: Pro
   const totalFoodCost = foodCost.total;
   const foodCostPerPortion =
     totalFoodCost != null && fiche.portions ? totalFoodCost / fiche.portions : null;
+  const batchUnitCost = fiche.batchYieldUnit ? computeFicheUnitCost(totalFoodCost, fiche) : null;
+  const selling = computeSellingMetrics(foodCostPerPortion, fiche.sellingPriceTtc, fiche.vatRatePct);
 
   const locale = localeByLang[lang];
   const emptyMark = "-";
@@ -82,6 +90,31 @@ export default function FichePreview({ fiche, lang, getPriceForIngredient }: Pro
           {totalFoodCost != null && (
             <div className="foodcost-sub">{t(lang, "preview.totalRecipe", { value: formatCurrency(totalFoodCost) })}</div>
           )}
+          {batchUnitCost && (
+            <div className="foodcost-sub">
+              {t(lang, "preview.costPerUnit", { unit: batchUnitCost.unit })}: {formatCurrency(batchUnitCost.unitPrice)}
+            </div>
+          )}
+          {selling && (
+            <dl className="foodcost-metrics">
+              <div>
+                <dt>{t(lang, "preview.foodCostPct")}</dt>
+                <dd>{selling.foodCostPct.toFixed(1)}%</dd>
+              </div>
+              <div>
+                <dt>{t(lang, "preview.sellingPriceHt")}</dt>
+                <dd>{formatCurrency(selling.priceHt)}</dd>
+              </div>
+              <div>
+                <dt>{t(lang, "preview.marginHt")}</dt>
+                <dd>{formatCurrency(selling.marginHt)}</dd>
+              </div>
+              <div>
+                <dt>{t(lang, "preview.coefficient")}</dt>
+                <dd>{selling.coefficient.toFixed(2)}</dd>
+              </div>
+            </dl>
+          )}
           {!foodCost.complete && foodCost.ingredientCount > 0 && (
             <details className="foodcost-incomplete">
               <summary>
@@ -123,8 +156,16 @@ export default function FichePreview({ fiche, lang, getPriceForIngredient }: Pro
           <tbody>
             {fiche.ingredients.map((ing, idx) => (
               <tr key={idx}>
-                <td>{ing.displayName || ing.name || emptyMark}</td>
-                <td>{ing.qty || emptyMark}</td>
+                <td>
+                  {ing.displayName || ing.name || emptyMark}
+                  {ing.subFicheId ? <span className="preview-tag">{t(lang, "preview.subRecipe")}</span> : null}
+                </td>
+                <td>
+                  {ing.qty || emptyMark}
+                  {ing.yieldPct && ing.yieldPct < 100 ? (
+                    <span className="preview-tag">{t(lang, "preview.yieldShort", { value: ing.yieldPct })}</span>
+                  ) : null}
+                </td>
                 <td>{ing.note || ""}</td>
                 {hasSupplier && <td>{ing.supplier || emptyMark}</td>}
                 {hasPricing && (

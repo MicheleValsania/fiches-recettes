@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import type { FicheTechnique, HaccpProfile, IngredientLine, StorageProfile } from "../types/fiche";
-import { computeIngredientCost, formatCurrency } from "../utils/costing";
+import type { FicheTechnique, HaccpProfile, IngredientLine, QtyUnit, StorageProfile } from "../types/fiche";
+import { computeIngredientCost, DEFAULT_VAT_RATE_PCT, formatCurrency, parseQtyUnit } from "../utils/costing";
 import { t, type Lang } from "../i18n";
-import { listCategories, type CategoryListItem } from "../utils/db";
+import { listCategories, listFichesFromDb, type CategoryListItem, type FicheListItem } from "../utils/db";
+import type { SubRecipeCost } from "../utils/subRecipeCosts";
 import {
   listSupplierProducts,
   listSuppliers,
@@ -20,7 +21,16 @@ type Props = {
     ing: FicheTechnique["ingredients"][number]
   ) => { unitPrice: number | null; unit: string | null } | null;
   onPriceIndexRefresh: (ingredientsv: FicheTechnique["ingredients"]) => Promise<void> | void;
+  subRecipeCosts: Record<string, SubRecipeCost>;
 };
+
+const QTY_UNITS: QtyUnit[] = ["kg", "g", "l", "cl", "ml", "pc"];
+
+function optionalNumber(value: string): number | undefined {
+  if (value.trim() === "") return undefined;
+  const parsed = Number(value.replace(",", "."));
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
 
 function updateIngredient(
   ingredients: IngredientLine[],
@@ -46,7 +56,14 @@ function updateStorageProfile(
   return profiles.map((profile, i) => (i === index ? { ...profile, ...patch } : profile));
 }
 
-export default function FicheForm({ fiche, lang, onChange, getPriceForIngredient, onPriceIndexRefresh }: Props) {
+export default function FicheForm({
+  fiche,
+  lang,
+  onChange,
+  getPriceForIngredient,
+  onPriceIndexRefresh,
+  subRecipeCosts,
+}: Props) {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [categories, setCategories] = useState<CategoryListItem[]>([]);
   const [categorySelectEnabled, setCategorySelectEnabled] = useState(false);
@@ -55,6 +72,21 @@ export default function FicheForm({ fiche, lang, onChange, getPriceForIngredient
   const [showAdvancedHaccp, setShowAdvancedHaccp] = useState(false);
   const [showAdvancedStorage, setShowAdvancedStorage] = useState(false);
   const [showAdvancedLabel, setShowAdvancedLabel] = useState(false);
+  const [subRecipeOptions, setSubRecipeOptions] = useState<FicheListItem[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    listFichesFromDb()
+      .then((items) => {
+        if (active) setSubRecipeOptions(items);
+      })
+      .catch(() => {
+        if (active) setSubRecipeOptions([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -378,6 +410,61 @@ export default function FicheForm({ fiche, lang, onChange, getPriceForIngredient
         </label>
       </div>
 
+      <div className="field-row field-row--costing">
+        <label className="field">
+          <span className="field-label">{t(lang, "form.batchYield")}</span>
+          <span className="input-group">
+            <input
+              className="input"
+              type="number"
+              min={0}
+              step="0.01"
+              value={fiche.batchYieldQty ?? ""}
+              onChange={(e) => set({ batchYieldQty: optionalNumber(e.target.value) })}
+              placeholder={t(lang, "form.batchYieldPlaceholder")}
+            />
+            <select
+              className="input input-unit"
+              value={fiche.batchYieldUnit ?? ""}
+              onChange={(e) => set({ batchYieldUnit: parseQtyUnit(e.target.value) ?? undefined })}
+            >
+              <option value="">{t(lang, "form.unitLabel")}</option>
+              {QTY_UNITS.map((unit) => (
+                <option key={unit} value={unit}>
+                  {unit}
+                </option>
+              ))}
+            </select>
+          </span>
+          <span className="field-hint">{t(lang, "form.batchYieldHint")}</span>
+        </label>
+        <label className="field">
+          <span className="field-label">{t(lang, "form.sellingPrice")}</span>
+          <input
+            className="input input-price"
+            type="number"
+            min={0}
+            step="0.01"
+            value={fiche.sellingPriceTtc ?? ""}
+            onChange={(e) => set({ sellingPriceTtc: optionalNumber(e.target.value) })}
+            placeholder="0.00"
+          />
+        </label>
+        <label className="field">
+          <span className="field-label">{t(lang, "form.vatRate")}</span>
+          <input
+            className="input input-price"
+            type="number"
+            min={0}
+            max={30}
+            step="0.1"
+            value={fiche.vatRatePct ?? ""}
+            onChange={(e) => set({ vatRatePct: optionalNumber(e.target.value) })}
+            placeholder={String(DEFAULT_VAT_RATE_PCT)}
+          />
+        </label>
+      </div>
+
       <div className="divider" />
 
       <div className="section-header">
@@ -456,6 +543,95 @@ export default function FicheForm({ fiche, lang, onChange, getPriceForIngredient
               </button>
             </div>
 
+            <div className="ingredient-kind">
+              <button
+                className="btn btn-ghost btn-compact"
+                type="button"
+                onClick={() =>
+                  set({
+                    ingredients: updateIngredient(
+                      fiche.ingredients,
+                      idx,
+                      ing.subFicheId !== undefined
+                        ? { subFicheId: undefined }
+                        : {
+                            subFicheId: "",
+                            supplier: undefined,
+                            supplierId: undefined,
+                            supplierProductId: undefined,
+                            supplierCode: undefined,
+                            unitPrice: undefined,
+                            unitPriceUnit: undefined,
+                            yieldPct: undefined,
+                          }
+                    ),
+                  })
+                }
+              >
+                {ing.subFicheId !== undefined ? t(lang, "form.useProduct") : t(lang, "form.useSubRecipe")}
+              </button>
+            </div>
+
+            {ing.subFicheId !== undefined ? (
+              <div className="grid-row grid-ingredients-subrecipe">
+                <select
+                  className="input"
+                  value={ing.subFicheId}
+                  onChange={(e) => {
+                    const selected = subRecipeOptions.find((item) => item.id === e.target.value);
+                    const title = selected?.title ?? "";
+                    set({
+                      ingredients: updateIngredient(fiche.ingredients, idx, {
+                        subFicheId: e.target.value,
+                        name: title,
+                        displayName: !ing.displayName || ing.displayName === ing.name ? title : ing.displayName,
+                      }),
+                    });
+                  }}
+                >
+                  <option value="">{t(lang, "form.subRecipeSelect")}</option>
+                  {subRecipeOptions
+                    .filter((item) => item.id !== fiche.id)
+                    .map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.title || item.id}
+                      </option>
+                    ))}
+                </select>
+                <div className="subrecipe-info muted">
+                  {(() => {
+                    if (!ing.subFicheId) return t(lang, "form.subRecipeHint");
+                    const cost = subRecipeCosts[ing.subFicheId];
+                    if (!cost) return t(lang, "form.subRecipeLoading");
+                    if (cost.error) {
+                      const errorKeys = {
+                        missing: "form.subRecipeError.missing",
+                        cycle: "form.subRecipeError.cycle",
+                        depth: "form.subRecipeError.depth",
+                        no_yield: "form.subRecipeError.no_yield",
+                      } as const;
+                      return t(lang, errorKeys[cost.error]);
+                    }
+                    const unitCost =
+                      cost.unitPrice != null && cost.unit
+                        ? `${formatCurrency(cost.unitPrice)} / ${cost.unit === "pc" ? t(lang, "form.portionUnit") : cost.unit}`
+                        : "-";
+                    return cost.complete ? unitCost : `${unitCost} · ${t(lang, "form.subRecipePartial")}`;
+                  })()}
+                </div>
+                <div className="cost-chip">
+                  {(() => {
+                    const info = getPriceForIngredient(ing);
+                    const unit = parseQtyUnit(info?.unit);
+                    const cost =
+                      info?.unitPrice != null && unit
+                        ? computeIngredientCost({ ...ing, unitPrice: info.unitPrice, unitPriceUnit: unit })
+                        : null;
+                    return cost != null ? formatCurrency(cost) : "-";
+                  })()}
+                </div>
+              </div>
+            ) : (
             <div className="grid-row grid-ingredients-extra">
               <input
                 className="input"
@@ -632,6 +808,19 @@ export default function FicheForm({ fiche, lang, onChange, getPriceForIngredient
                 <option value="cl">EUR/cl</option>
                 <option value="pc">EUR/pc</option>
               </select>
+              <input
+                className="input input-price"
+                type="number"
+                min={1}
+                max={100}
+                step="1"
+                value={ing.yieldPct ?? ""}
+                onChange={(e) =>
+                  set({ ingredients: updateIngredient(fiche.ingredients, idx, { yieldPct: optionalNumber(e.target.value) }) })
+                }
+                placeholder={t(lang, "form.yieldPlaceholder")}
+                title={t(lang, "form.yieldHint")}
+              />
               <div className="cost-chip">
                 {(() => {
                   const info = getPriceForIngredient(ing);
@@ -649,6 +838,7 @@ export default function FicheForm({ fiche, lang, onChange, getPriceForIngredient
                 })()}
               </div>
             </div>
+            )}
           </div>
         ))}
       </div>
