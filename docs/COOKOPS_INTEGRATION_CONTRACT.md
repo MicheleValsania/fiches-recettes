@@ -204,3 +204,18 @@ Export v1.1 adds `ingredients[].sub_fiche_id`, `ingredients[].yield_pct`, `batch
 `selling_price {ttc, vat_rate_pct}` (null when not set). Sub-recipe lines carry no catalog price.
 CookOps expands sub-recipes by `sub_fiche_id` first (title match only as fallback), scales them by batch
 yield when units are compatible (otherwise by portions) and applies `yield_pct` to purchase quantities.
+
+## Product code reconciliation (service endpoints)
+
+Fiches products were historically created without supplier codes. CookOps links its invoice products to
+Fiches products once (suggested by name, confirmed by a person) and writes the supplier code back, so the
+code becomes the link key.
+
+- `GET /api/integration/catalog` (service token): suppliers of the service tenant with their products
+  (`id`, `name`, `supplier_code`, `unit_price`, `unit`).
+- `POST /api/integration/supplier-product-codes` (service token), `{ "updates": [{ "fiches_product_id", "supplier_code" }] }`:
+  writes the code only on products without one. Statuses: `updated`, `unchanged` (same code),
+  `already_coded` (another code exists, never overwritten), `conflict` (code used by another product of the
+  same supplier), `not_found`, `invalid`.
+
+In the supplier price list, products without code are highlighted with a counter.

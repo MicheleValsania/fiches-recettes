@@ -1716,3 +1716,13 @@
 .price-history-source {
   font-size: 12px;
 }
+
+/* Supplier codes are the link key with CookOps invoices */
+.input-missing-code {
+  border-color: rgba(180, 83, 9, 0.45);
+  background: #fffbeb;
+}
+
+.missing-codes-hint {
+  margin-bottom: 8px;
+}
