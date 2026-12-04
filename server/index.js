@@ -12,6 +12,7 @@ import {
   ensurePriceHistorySchema,
   recordPriceChange,
 } from "./prices.js";
+import { MAX_SERVICE_CODE_UPDATES, applyServiceCodeUpdates, readServiceCatalog } from "./catalogLinks.js";
 
 const app = express();
 const route = (method, path, handler) => app[method](path, asyncRoute(handler));
@@ -1112,17 +1113,42 @@ route("post", "/api/price-changes/:changeId/acknowledge", async (req, res) => {
   res.json(rows[0]);
 });
 
-route("post", "/api/integration/supplier-prices", async (req, res) => {
+/** Service-only bulk endpoints: returns the updates array, or null after answering with an error. */
+function serviceUpdatesOrReject(req, res, maxUpdates) {
   if (req.auth?.kind !== "service") {
-    return res.status(403).json({ ok: false, error: "service_token_required" });
+    res.status(403).json({ ok: false, error: "service_token_required" });
+    return null;
   }
   const updates = req.body?.updates;
   if (!Array.isArray(updates) || updates.length === 0) {
-    return res.status(400).json({ ok: false, error: "updates_required" });
+    res.status(400).json({ ok: false, error: "updates_required" });
+    return null;
   }
-  if (updates.length > MAX_SERVICE_PRICE_UPDATES) {
-    return res.status(413).json({ ok: false, error: "too_many_updates", max: MAX_SERVICE_PRICE_UPDATES });
+  if (updates.length > maxUpdates) {
+    res.status(413).json({ ok: false, error: "too_many_updates", max: maxUpdates });
+    return null;
   }
+  return updates;
+}
+
+route("get", "/api/integration/catalog", async (req, res) => {
+  if (req.auth?.kind !== "service") {
+    return res.status(403).json({ ok: false, error: "service_token_required" });
+  }
+  const suppliers = await readServiceCatalog(pool, tenantId(req));
+  res.json({ ok: true, suppliers });
+});
+
+route("post", "/api/integration/supplier-product-codes", async (req, res) => {
+  const updates = serviceUpdatesOrReject(req, res, MAX_SERVICE_CODE_UPDATES);
+  if (!updates) return;
+  const outcome = await withTransaction((client) => applyServiceCodeUpdates(client, { tenantId: tenantId(req), updates }));
+  res.json({ ok: true, ...outcome });
+});
+
+route("post", "/api/integration/supplier-prices", async (req, res) => {
+  const updates = serviceUpdatesOrReject(req, res, MAX_SERVICE_PRICE_UPDATES);
+  if (!updates) return;
   const outcome = await withTransaction((client) =>
     applyServicePriceUpdates(client, {
       tenantId: tenantId(req),

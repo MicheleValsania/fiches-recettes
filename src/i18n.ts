@@ -301,6 +301,7 @@ const messages = {
     "priceHistory.source.cookops": "Fattura CookOps",
     "priceHistory.invoiced": "fatturato {value}",
     "priceHistory.documentDated": "{ref} del {date}",
+    "app.missingSupplierCodes": "{count} prodotti senza codice fornitore. Il codice è la chiave che collega i prezzi delle fatture CookOps: aggiungilo quando lo conosci.",
   },
   fr: {
     "lang.it": "Italien",
@@ -602,6 +603,7 @@ const messages = {
     "priceHistory.source.cookops": "Facture CookOps",
     "priceHistory.invoiced": "facture {value}",
     "priceHistory.documentDated": "{ref} du {date}",
+    "app.missingSupplierCodes": "{count} produits sans code fournisseur. Le code relie les prix des factures CookOps : ajoutez-le quand vous le connaissez.",
   },
   en: {
     "lang.it": "Italian",
@@ -903,6 +905,7 @@ const messages = {
     "priceHistory.source.cookops": "CookOps invoice",
     "priceHistory.invoiced": "invoiced {value}",
     "priceHistory.documentDated": "{ref} of {date}",
+    "app.missingSupplierCodes": "{count} products without supplier code. The code links CookOps invoice prices: add it when you know it.",
   },
 } as const;
 
