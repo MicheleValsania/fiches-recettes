@@ -1,3 +1,5 @@
+export type QtyUnit = "kg" | "g" | "l" | "ml" | "cl" | "pc";
+
 export type IngredientLine = {
   name: string;
   displayName?: string;
@@ -8,7 +10,11 @@ export type IngredientLine = {
   supplierProductId?: string;
   supplierCode?: string;
   unitPrice?: number;
-  unitPriceUnit?: "kg" | "g" | "l" | "ml" | "cl" | "pc";
+  unitPriceUnit?: QtyUnit;
+  /** Sub-recipe: id of the fiche used as ingredient. Its cost comes from that fiche. */
+  subFicheId?: string;
+  /** Usable yield in % after trimming/cleaning (e.g. 70 for fish fillets). Qty is the net quantity. */
+  yieldPct?: number;
 };
 
 export type HaccpProcess =
@@ -77,6 +83,13 @@ export type FicheTechnique = {
   title: string;
   category?: string;
   portions: number;
+  /** Total quantity produced by the recipe (e.g. 5 l of stock). Used when the fiche is a sub-recipe. */
+  batchYieldQty?: number;
+  batchYieldUnit?: QtyUnit;
+  /** Menu price per portion, VAT included. */
+  sellingPriceTtc?: number;
+  /** VAT rate applied to the selling price, in % (10 for on-site restaurant food in France). */
+  vatRatePct?: number;
   allergens: string[];
   equipment: string[];
   ingredients: IngredientLine[];

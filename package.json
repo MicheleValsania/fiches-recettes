@@ -18,7 +18,8 @@
     "test:integration": "node --test --test-concurrency=1 server/tenantIsolation.integration.test.js server/prices.integration.test.js",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:unit": "tsc -p tsconfig.unit.json && node --test .tmp/unit/tests/unit/costing.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

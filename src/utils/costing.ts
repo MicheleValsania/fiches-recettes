@@ -1,6 +1,4 @@
-import type { IngredientLine } from "../types/fiche";
-
-type QtyUnit = "kg" | "g" | "l" | "ml" | "cl" | "pc";
+import type { FicheTechnique, IngredientLine, QtyUnit } from "../types/fiche.ts";
 
 type ParsedQty = {
   value: number;
@@ -53,6 +51,11 @@ function parseQuantity(qty: string): ParsedQty | null {
   return { value, unit };
 }
 
+export function parseQtyUnit(value: string | null | undefined): QtyUnit | null {
+  if (!value) return null;
+  return UNIT_ALIASES[value.trim().toLowerCase()] ?? null;
+}
+
 function qtyInPriceUnit(parsed: ParsedQty, unitPriceUnit: IngredientLine["unitPriceUnit"]): number | null {
   if (!unitPriceUnit) return null;
 
@@ -97,6 +100,16 @@ function qtyInPriceUnit(parsed: ParsedQty, unitPriceUnit: IngredientLine["unitPr
   return null;
 }
 
+/** Usable yield as a 0-1 factor; invalid or missing values mean 100%. */
+export function yieldFactor(yieldPct: number | undefined | null): number {
+  if (yieldPct == null || !Number.isFinite(yieldPct) || yieldPct <= 0 || yieldPct > 100) return 1;
+  return yieldPct / 100;
+}
+
+/**
+ * Cost of an ingredient line. The quantity is the net quantity used in the recipe:
+ * with a yield below 100% the purchased (gross) quantity, and therefore the cost, is higher.
+ */
 export function computeIngredientCost(ingredient: IngredientLine): number | null {
   if (ingredient.unitPrice == null || !ingredient.unitPriceUnit) return null;
   const parsed = parseQuantity(ingredient.qty || "");
@@ -105,7 +118,7 @@ export function computeIngredientCost(ingredient: IngredientLine): number | null
   const qtyUnit = qtyInPriceUnit(parsed, ingredient.unitPriceUnit);
   if (qtyUnit == null) return null;
 
-  return ingredient.unitPrice * qtyUnit;
+  return (ingredient.unitPrice * qtyUnit) / yieldFactor(ingredient.yieldPct);
 }
 
 export function computeFoodCost(ingredients: IngredientLine[]) {
@@ -136,6 +149,56 @@ export function computeFoodCostSummary(ingredients: IngredientLine[]): FoodCostS
     ingredientCount: relevantIngredients.length,
     incompleteIngredients,
     complete: relevantIngredients.length > 0 && incompleteIngredients.length === 0,
+  };
+}
+
+export type UnitCost = { unitPrice: number; unit: QtyUnit };
+
+/**
+ * Cost of one unit of what the fiche produces, used when the fiche is a sub-recipe:
+ * per batch-yield unit (e.g. EUR/l of stock) when set, otherwise per portion ("pc").
+ */
+export function computeFicheUnitCost(
+  totalCost: number | null,
+  fiche: Pick<FicheTechnique, "portions" | "batchYieldQty" | "batchYieldUnit">
+): UnitCost | null {
+  if (totalCost == null) return null;
+  const batchQty = Number(fiche.batchYieldQty);
+  if (fiche.batchYieldUnit && Number.isFinite(batchQty) && batchQty > 0) {
+    return { unitPrice: totalCost / batchQty, unit: fiche.batchYieldUnit };
+  }
+  const portions = Number(fiche.portions);
+  if (Number.isFinite(portions) && portions > 0) {
+    return { unitPrice: totalCost / portions, unit: "pc" };
+  }
+  return null;
+}
+
+export const DEFAULT_VAT_RATE_PCT = 10;
+
+export type SellingMetrics = {
+  priceHt: number;
+  foodCostPct: number;
+  marginHt: number;
+  coefficient: number;
+};
+
+/** Food cost %, margin and multiplier computed on the price excluding VAT. */
+export function computeSellingMetrics(
+  costPerPortion: number | null,
+  sellingPriceTtc: number | null | undefined,
+  vatRatePct: number | null | undefined = DEFAULT_VAT_RATE_PCT
+): SellingMetrics | null {
+  if (costPerPortion == null || costPerPortion <= 0) return null;
+  const ttc = Number(sellingPriceTtc);
+  if (!Number.isFinite(ttc) || ttc <= 0) return null;
+  const vat = Number.isFinite(Number(vatRatePct)) && Number(vatRatePct) >= 0 ? Number(vatRatePct) : DEFAULT_VAT_RATE_PCT;
+  const priceHt = ttc / (1 + vat / 100);
+  return {
+    priceHt,
+    foodCostPct: (costPerPortion / priceHt) * 100,
+    marginHt: priceHt - costPerPortion,
+    coefficient: priceHt / costPerPortion,
   };
 }
 

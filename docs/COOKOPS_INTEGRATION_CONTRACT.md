@@ -185,3 +185,22 @@ Rules:
 
 User endpoints: `GET /api/price-changes?pending=true|false`, `POST /api/price-changes/:id/acknowledge`,
 `GET /api/suppliers/:id/products/:productId/price-history`.
+
+## Sub-recipes, yield and selling price (export v1.1, additive fields)
+
+Fiche fields (in the editor and in `data`):
+- `batchYieldQty` + `batchYieldUnit`: total quantity produced (e.g. 5 l of stock). Without it, a sub-recipe
+  is costed per portion (`pc`).
+- `sellingPriceTtc` + `vatRatePct` (default 10): menu price per portion. Food cost %, margin and multiplier
+  are computed on the price excluding VAT.
+
+Ingredient fields:
+- `subFicheId`: the ingredient is another fiche; its unit cost is that fiche's total cost divided by its
+  batch yield (or portions). Cycles and more than 5 nested levels are reported, never looped.
+- `yieldPct`: usable yield after trimming; the line quantity is net, cost and purchase quantity use
+  `qty / (yieldPct / 100)`.
+
+Export v1.1 adds `ingredients[].sub_fiche_id`, `ingredients[].yield_pct`, `batch_yield {value, unit}` and
+`selling_price {ttc, vat_rate_pct}` (null when not set). Sub-recipe lines carry no catalog price.
+CookOps expands sub-recipes by `sub_fiche_id` first (title match only as fallback), scales them by batch
+yield when units are compatible (otherwise by portions) and applies `yield_pct` to purchase quantities.

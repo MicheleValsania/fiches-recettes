@@ -1,5 +1,6 @@
 import type { FicheTechnique } from "../types/fiche";
 import type { Lang } from "../i18n";
+import { DEFAULT_VAT_RATE_PCT } from "./costing";
 
 export type ExportWarning = {
   code: string;
@@ -48,7 +49,14 @@ type ExportFicheV11 = {
     supplier_code: string | null;
     unit_price_value: number | null;
     unit_price_unit: string | null;
+    /** Sub-recipe link (fiche_id of another fiche); null for supplier products. */
+    sub_fiche_id: string | null;
+    /** Usable yield %, the quantity being net. Null means 100%. */
+    yield_pct: number | null;
   }>;
+  /** Total quantity produced by the recipe, used to scale sub-recipes. */
+  batch_yield: { value: number; unit: string } | null;
+  selling_price: { ttc: number; vat_rate_pct: number } | null;
   procedure_steps: string[];
   haccp_profiles: Array<Record<string, unknown>>;
   storage_profiles: ExportStorageProfile[];
@@ -249,7 +257,20 @@ function mapFicheToExportV11(fiche: FicheTechnique, language: Lang, globalWarnin
       supplier_code: ingredient.supplierCode?.trim() || null,
       unit_price_value: ingredient.unitPrice ?? null,
       unit_price_unit: ingredient.unitPriceUnit ?? null,
+      sub_fiche_id: ingredient.subFicheId?.trim() || null,
+      yield_pct:
+        ingredient.yieldPct != null && ingredient.yieldPct > 0 && ingredient.yieldPct <= 100
+          ? ingredient.yieldPct
+          : null,
     })),
+    batch_yield:
+      fiche.batchYieldUnit && fiche.batchYieldQty != null && fiche.batchYieldQty > 0
+        ? { value: fiche.batchYieldQty, unit: fiche.batchYieldUnit }
+        : null,
+    selling_price:
+      fiche.sellingPriceTtc != null && fiche.sellingPriceTtc > 0
+        ? { ttc: fiche.sellingPriceTtc, vat_rate_pct: fiche.vatRatePct ?? DEFAULT_VAT_RATE_PCT }
+        : null,
     procedure_steps: fiche.steps ?? [],
     haccp_profiles: (fiche.haccpProfiles ?? []).map((profile, index) => ({
       id: `haccp_${index + 1}`,
