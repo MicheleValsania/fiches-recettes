@@ -62,7 +62,7 @@
 }
 
 .brand-title {
-  font-family: "Fraunces", "Times New Roman", serif;
+  font-family: "Fraunces Variable", "Times New Roman", serif;
   font-size: 52px;
   font-weight: 700;
   line-height: 0.95;
@@ -225,7 +225,7 @@
 .portal-auth-message h1 {
   max-width: 780px;
   margin: 0;
-  font-family: "Fraunces", "Times New Roman", serif;
+  font-family: "Fraunces Variable", "Times New Roman", serif;
   font-size: clamp(48px, 6.3vw, 88px);
   line-height: 0.96;
   letter-spacing: -0.045em;
@@ -314,7 +314,7 @@
   border-radius: 50%;
   color: var(--portal-cream);
   background: var(--portal-ink);
-  font-family: "Fraunces", "Times New Roman", serif;
+  font-family: "Fraunces Variable", "Times New Roman", serif;
   font-size: clamp(40px, 5vw, 68px);
   font-weight: 700;
 }
@@ -364,8 +364,8 @@
 
 .portal-feature + .portal-feature { padding-left: 32px; }
 .portal-feature:last-child { border-right: 0; }
-.portal-feature > span { color: var(--portal-sun); font: 700 13px "Manrope", sans-serif; }
-.portal-feature h2 { margin: 28px 0 8px; font: 600 28px "Fraunces", serif; }
+.portal-feature > span { color: var(--portal-sun); font: 700 13px "Manrope Variable", sans-serif; }
+.portal-feature h2 { margin: 28px 0 8px; font: 600 28px "Fraunces Variable", serif; }
 .portal-feature p { max-width: 310px; margin: 0; color: rgba(247, 240, 226, 0.7); line-height: 1.6; }
 .portal-trusted { margin-top: 42px; color: rgba(247, 240, 226, 0.52); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; }
 
@@ -513,7 +513,7 @@
   border-radius: 50%;
   color: white;
   background: #18362f;
-  font: 700 17px "Fraunces", serif;
+  font: 700 17px "Fraunces Variable", serif;
 }
 
 .onboarding-launcher strong { font-size: 13px; }
@@ -548,7 +548,7 @@
 
 .onboarding-panel-head > div { display: grid; gap: 3px; }
 .onboarding-panel-head span { color: #6c7d75; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }
-.onboarding-panel-head strong { font: 700 38px "Fraunces", serif; }
+.onboarding-panel-head strong { font: 700 38px "Fraunces Variable", serif; }
 .onboarding-panel-head button { width: 40px; height: 40px; border: 1px solid rgba(24, 54, 47, 0.25); border-radius: 50%; color: #18362f; background: transparent; font-size: 24px; cursor: pointer; }
 
 .onboarding-progress { height: 5px; margin: 18px 0 26px; overflow: hidden; background: rgba(24, 54, 47, 0.13); }
@@ -568,7 +568,7 @@
 .onboarding-tour-button { min-height: 48px; margin-top: 8px; border: 1px solid #18362f; color: white; background: #18362f; font-weight: 800; cursor: pointer; box-shadow: 5px 5px 0 #f4bd22; }
 
 .onboarding-help { padding-top: 24px; }
-.onboarding-help h2 { margin: 0; font: 700 30px "Fraunces", serif; }
+.onboarding-help h2 { margin: 0; font: 700 30px "Fraunces Variable", serif; }
 .onboarding-help > p { margin: 8px 0 24px; color: #6b7d75; line-height: 1.55; }
 .onboarding-help details { border-top: 1px solid rgba(24, 54, 47, 0.18); }
 .onboarding-help details:last-child { border-bottom: 1px solid rgba(24, 54, 47, 0.18); }
@@ -580,7 +580,7 @@
 .tour-spotlight { position: fixed; border: 3px solid #f4bd22; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(8, 24, 20, 0.72), 0 0 0 7px rgba(244, 189, 34, 0.22); transition: inset 220ms ease, width 220ms ease, height 220ms ease; }
 .tour-card { position: fixed; right: 24px; bottom: 24px; width: min(430px, calc(100vw - 32px)); padding: 25px; border: 1px solid #18362f; color: #18362f; background: #fffdf7; box-shadow: 9px 9px 0 #b9d437; pointer-events: auto; }
 .tour-counter { color: #8a730f; font-size: 11px; font-weight: 900; letter-spacing: 0.12em; }
-.tour-card h2 { margin: 12px 0 8px; font: 700 29px "Fraunces", serif; }
+.tour-card h2 { margin: 12px 0 8px; font: 700 29px "Fraunces Variable", serif; }
 .tour-card p { margin: 0 0 22px; color: #5f716a; line-height: 1.6; }
 .tour-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .tour-actions > div { display: flex; gap: 8px; }
@@ -1265,7 +1265,7 @@
 
 .preview-title {
   margin: 0 0 4px;
-  font-family: "Fraunces", "Times New Roman", serif;
+  font-family: "Fraunces Variable", "Times New Roman", serif;
   font-size: 26px;
 }
 
@@ -1726,3 +1726,19 @@
 .missing-codes-hint {
   margin-bottom: 8px;
 }
+
+/* Liens vers les pages légales (public/legal) */
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  padding: 18px 16px 24px;
+  font-size: 12px;
+}
+.legal-links a { color: inherit; opacity: 0.7; }
+.legal-links a:hover { opacity: 1; }
+.legal-links-note { width: 100%; text-align: center; opacity: 0.55; }
+.portal-legal { position: relative; z-index: 1; color: var(--portal-ink); }
+.portal-consent { margin: 0; font-size: 13px; line-height: 1.5; opacity: 0.8; }
+.portal-consent a { color: inherit; }

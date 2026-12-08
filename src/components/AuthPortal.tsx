@@ -6,6 +6,7 @@ import {
   registerApi,
   type AuthFailureReason,
 } from "../utils/apiBase";
+import LegalLinks, { LEGAL_PAGES } from "./LegalLinks";
 
 type Mode = "landing" | "login" | "register" | "legacy";
 
@@ -35,6 +36,7 @@ type Copy = {
   back: string;
   legacyLink: string;
   passwordHint: string;
+  consent: [string, string, string, string];
   checking: string;
   errors: Record<AuthFailureReason, string>;
 };
@@ -71,6 +73,7 @@ const copy: Record<Lang, Copy> = {
     back: "Torna alla presentazione",
     legacyLink: "Accesso storico ChefSide",
     passwordHint: "Almeno 12 caratteri.",
+    consent: ["Creando un account accetti le ", "condizioni del pilota", " e la ", "politica sulla privacy"],
     checking: "Stiamo verificando la tua sessione...",
     errors: {
       unauthorized: "Email o password non corrette.",
@@ -114,6 +117,7 @@ const copy: Record<Lang, Copy> = {
     back: "Retour à la présentation",
     legacyLink: "Accès historique ChefSide",
     passwordHint: "12 caractères minimum.",
+    consent: ["En créant un compte, vous acceptez les ", "conditions du pilote", " et la ", "politique de confidentialité"],
     checking: "Vérification de votre session...",
     errors: {
       unauthorized: "E-mail ou mot de passe incorrect.",
@@ -157,6 +161,7 @@ const copy: Record<Lang, Copy> = {
     back: "Back to overview",
     legacyLink: "Historic ChefSide access",
     passwordHint: "At least 12 characters.",
+    consent: ["By creating an account you accept the ", "pilot terms", " and the ", "privacy policy"],
     checking: "Checking your session...",
     errors: {
       unauthorized: "Incorrect email or password.",
@@ -323,6 +328,14 @@ export default function AuthPortal({
             {mode === "register" ? (
               <label>{c.inviteCode}<input value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} autoComplete="one-time-code" required /></label>
             ) : null}
+            {mode === "register" ? (
+              <p className="portal-consent">
+                {c.consent[0]}
+                <a href={LEGAL_PAGES.pilot} target="_blank" rel="noopener">{c.consent[1]}</a>
+                {c.consent[2]}
+                <a href={LEGAL_PAGES.privacy} target="_blank" rel="noopener">{c.consent[3]}</a>.
+              </p>
+            ) : null}
             {error ? <div className="portal-form-error" role="alert">{error}</div> : null}
             <button className="portal-primary portal-submit" type="submit" disabled={busy}>
               {busy ? "…" : mode === "login" ? c.submitLogin : mode === "register" ? c.submitRegister : c.submitLegacy}
@@ -333,6 +346,7 @@ export default function AuthPortal({
           </form>
         </section>
       )}
+      <LegalLinks lang={lang} className="portal-legal" />
     </main>
   );
 }

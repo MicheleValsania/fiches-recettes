@@ -9,6 +9,7 @@ import PriceChangesPanel from "./components/PriceChangesPanel";
 import PriceHistory from "./components/PriceHistory";
 import FichePreview from "./components/FichePreview";
 import AuthPortal from "./components/AuthPortal";
+import LegalLinks from "./components/LegalLinks";
 import OnboardingHub, {
   type OnboardingState,
   type OnboardingStepId,
@@ -21,11 +22,13 @@ import { createZipBlob } from "./utils/zip";
 import {
   API_AUTH_EXPIRED_EVENT,
   checkApiSession,
+  setApiToken,
   loadOnboardingProgress,
   saveOnboardingProgress,
   type ApiSession,
   type ApiAuthOptions,
 } from "./utils/apiBase";
+import { clearSessionData, onboardingKey, purgeLegacyDraft, readDraft, writeDraft } from "./utils/localDraft";
 import {
   deleteFicheFromDb,
   listFichesFromDb,
@@ -49,7 +52,6 @@ import {
   deleteSupplierProduct,
 } from "./utils/suppliers";
 
-const STORAGE_KEY = "fiche-technique:v1";
 const UI_SCALE_STORAGE_KEY = "fiches-recettes:compact-view";
 
 type PriceMatch = { unitPrice: number | null; unit: string | null; supplierCode: string | null };
@@ -157,21 +159,33 @@ export default function App() {
   });
   const [onboarding, setOnboarding] = useState<OnboardingState>({ completedSteps: [], tourSeen: false });
   const [onboardingLoaded, setOnboardingLoaded] = useState(false);
-  const [fiche, setFiche] = useState<FicheTechnique>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return newFiche();
-      const parsed = JSON.parse(raw) as FicheTechnique;
-      return { ...newFiche(), ...parsed };
-    } catch {
-      return newFiche();
-    }
-  });
+  const [fiche, setFiche] = useState<FicheTechnique>(() => newFiche());
   const lastDbSnapshotRef = useRef<string>(JSON.stringify(fiche));
+  // Session dont le brouillon a été relu : on n'écrit rien avant, pour ne jamais
+  // ranger la fiche d'un compte sous la clé d'un autre.
+  const [draftSession, setDraftSession] = useState<ApiSession | null>(null);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(fiche));
-  }, [fiche]);
+    purgeLegacyDraft(localStorage);
+  }, []);
+
+  useEffect(() => {
+    if (!apiSession) {
+      setDraftSession(null);
+      return;
+    }
+    const saved = readDraft<Partial<FicheTechnique>>(localStorage, apiSession);
+    if (saved && typeof saved === "object") {
+      const restored = { ...newFiche(), ...saved };
+      setFiche(restored);
+      lastDbSnapshotRef.current = JSON.stringify(restored);
+    }
+    setDraftSession(apiSession);
+  }, [apiSession]);
+
+  useEffect(() => {
+    if (draftSession) writeDraft(localStorage, draftSession, fiche);
+  }, [fiche, draftSession]);
 
   useEffect(() => {
     localStorage.setItem(LANG_STORAGE_KEY, lang);
@@ -212,7 +226,7 @@ export default function App() {
   useEffect(() => {
     if (authState !== "authenticated" || !apiSession) return;
     let active = true;
-    const storageKey = `fiches-recettes:onboarding:${apiSession.tenant.id}:${apiSession.user?.id || "legacy"}`;
+    const storageKey = onboardingKey(apiSession);
     void loadOnboardingProgress()
       .then((progress) => {
         if (!active) return;
@@ -295,8 +309,22 @@ export default function App() {
       void saveOnboardingProgress(next).catch(() => undefined);
       return;
     }
-    const storageKey = `fiches-recettes:onboarding:${apiSession.tenant.id}:legacy`;
-    localStorage.setItem(storageKey, JSON.stringify(next));
+    localStorage.setItem(onboardingKey(apiSession), JSON.stringify(next));
+  };
+
+  const onLogout = () => {
+    const hasContent =
+      fiche.title.trim() || fiche.ingredients.some((ingredient) => ingredient.name.trim() || ingredient.qty.trim());
+    if (
+      hasContent &&
+      JSON.stringify(fiche) !== lastDbSnapshotRef.current &&
+      !window.confirm(t(lang, "app.logoutUnsaved"))
+    ) {
+      return;
+    }
+    if (apiSession) clearSessionData(localStorage, apiSession);
+    setApiToken("");
+    window.location.reload();
   };
 
   const completeOnboardingStep = (step: OnboardingStepId) => {
@@ -1638,6 +1666,9 @@ export default function App() {
                 <option value="it">Italiano</option>
               </select>
             </div>
+            <button className="btn btn-outline" onClick={onLogout} title={apiSession?.tenant.name || ""}>
+              {t(lang, "app.logout")}
+            </button>
           </div>
         </div>
 
@@ -2362,6 +2393,7 @@ export default function App() {
           </section>
         )}
       </main>
+      <LegalLinks lang={lang} className="app-legal no-print" />
     </div>
       {onboardingLoaded ? (
         <OnboardingHub

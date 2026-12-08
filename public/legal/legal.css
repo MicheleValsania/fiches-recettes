@@ -1,0 +1,56 @@
+:root {
+  --ink: #18362f;
+  --moss: #42664d;
+  --sun: #b8860b;
+  --cream: #f7f0e2;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--cream);
+  font: 16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+main {
+  width: min(760px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: 40px 0 64px;
+}
+
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 32px; }
+header img { height: 34px; }
+header a { color: var(--moss); font-size: 14px; margin-left: auto; }
+
+h1 { font: 700 32px/1.2 Georgia, "Times New Roman", serif; margin: 0 0 6px; }
+h2 { font: 700 20px/1.3 Georgia, "Times New Roman", serif; margin: 36px 0 8px; }
+.updated { color: var(--moss); font-size: 14px; margin: 0 0 28px; }
+
+a { color: var(--ink); }
+ul { padding-left: 22px; }
+li { margin: 4px 0; }
+
+table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 12px 0; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid rgba(24, 54, 47, 0.15); }
+th { font-weight: 600; }
+
+/* Informations encore à fournir : bien visibles tant qu'elles ne sont pas remplies. */
+.todo { background: #ffe9a8; padding: 0 4px; border-radius: 3px; }
+
+footer {
+  margin-top: 48px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(24, 54, 47, 0.15);
+  font-size: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+@media print {
+  body { background: #fff; }
+  header a, footer { display: none; }
+}
