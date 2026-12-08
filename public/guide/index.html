@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guide d'utilisation – Fiches-Recettes</title>
+  <link rel="icon" type="image/svg+xml" href="/chefside-logo.svg">
+  <link rel="stylesheet" href="/legal/legal.css">
+  <style>
+    nav.toc { background: rgba(24, 54, 47, 0.05); border-radius: 8px; padding: 12px 18px; margin: 0 0 8px; }
+    nav.toc ol { margin: 6px 0 0; padding-left: 20px; columns: 2; column-gap: 28px; }
+    nav.toc li { margin: 3px 0; break-inside: avoid; }
+    h2 { scroll-margin-top: 16px; }
+    h3 { font: 700 17px/1.3 Georgia, "Times New Roman", serif; margin: 24px 0 6px; scroll-margin-top: 16px; }
+    pre { background: #fff; border: 1px solid rgba(24, 54, 47, 0.15); border-radius: 6px; padding: 10px 12px;
+          overflow-x: auto; font-size: 13px; line-height: 1.5; white-space: pre; }
+    :target { background: #fff4d6; }
+    @media (max-width: 600px) { nav.toc ol { columns: 1; } table { font-size: 14px; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/chefside-logo.svg" alt="ChefSide">
+    <a href="/">Retour à Fiches-Recettes</a>
+  </header>
+
+  <h1>Guide d'utilisation</h1>
+  <p class="updated">Dernière mise à jour : 8 décembre 2026</p>
+
+  <p>
+    Fiches-Recettes calcule le coût de vos plats à partir des prix de vos fournisseurs : il suffit
+    de saisir les données dans le bon ordre et de respecter une règle sur les unités. Ce guide
+    complète le « Guide » intégré à l'application (bouton en bas à droite), qui présente chaque écran.
+  </p>
+  <p>
+    À la création de votre compte, l'application contient déjà un exemple : le tarif « Fournisseur
+    exemple » avec quatre produits, et la fiche « Crème mascarpone (exemple) » qui les utilise.
+    Ouvrez-la depuis <strong>Bibliothèque fiches</strong> pour voir comment tout est relié, puis
+    modifiez-la ou supprimez-la.
+  </p>
+
+  <nav class="toc" aria-label="Sommaire">
+    <strong>Sommaire</strong>
+    <ol>
+      <li><a href="#ordre">L'ordre de saisie</a></li>
+      <li><a href="#fournisseurs">Fournisseurs et produits</a></li>
+      <li><a href="#unites">La règle des unités</a></li>
+      <li><a href="#fiche">Écrire une fiche</a></li>
+      <li><a href="#food-cost">Lire le food cost</a></li>
+      <li><a href="#export">Imprimer et exporter</a></li>
+      <li><a href="#ia">Utiliser les JSON avec une IA</a></li>
+      <li><a href="#limites">Ce que l'application ne fait pas encore</a></li>
+      <li><a href="#aide">Compte, sécurité et aide</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="ordre">L'ordre de saisie</h2>
+  <p>
+    Le coût d'une fiche vient des prix des produits : on saisit donc d'abord les fournisseurs et
+    leurs produits, ensuite les fiches.
+  </p>
+  <ol>
+    <li><strong>Le fournisseur</strong> : menu <strong>Fournisseurs</strong>, champ « Nouveau
+      fournisseur », puis « Ajouter fournisseur ».</li>
+    <li><strong>Ses produits</strong> : ouvrez le fournisseur (son « Tarif fournisseur ») et ajoutez
+      chaque produit avec son code, son prix origine et son prix unitaire. Pour beaucoup de produits,
+      <a href="#csv">importez un fichier CSV</a>.</li>
+    <li><strong>La fiche</strong> : <strong>Nouvelle fiche</strong>, puis titre, catégorie, portions.</li>
+    <li><strong>Les ingrédients</strong> : pour chaque ligne, le nom affiché sur la fiche, la
+      quantité, puis le fournisseur et le produit choisi dans la liste proposée.</li>
+    <li><strong>Enregistrer</strong>. Le food cost apparaît dans l'aperçu, à droite.</li>
+  </ol>
+  <p>Un ingrédient sans produit relié reste sur la fiche, mais sans coût.</p>
+
+  <h2 id="fournisseurs">Fournisseurs et produits</h2>
+  <p>
+    Chaque produit a deux prix : celui du tarif, tel que vous l'achetez, et celui de l'unité que vous
+    utilisez en cuisine. Seul le second sert au food cost.
+  </p>
+  <table>
+    <tr><th>Champ</th><th>Ce qu'on y met</th><th>Exemple : crème, bidon de 5 L</th></tr>
+    <tr><td>Code fournisseur</td><td>La référence du tarif (utile pour les commandes)</td><td>100001</td></tr>
+    <tr><td>Produit</td><td>Le nom tel qu'il apparaît chez le fournisseur</td><td>Crème liquide 35 % – bidon 5 L</td></tr>
+    <tr><td>Prix origine + unité</td><td>Le prix d'achat et son unité</td><td>24,50 – EUR/pz (le bidon)</td></tr>
+    <tr><td>Prix unitaire + unité</td><td>Le prix pour l'unité utilisée dans les fiches</td><td>4,90 – EUR/l</td></tr>
+  </table>
+  <p>
+    Le prix unitaire se calcule une fois : 24,50 € / 5 L = 4,90 €/l. Choisissez son unité d'après la
+    façon dont vous écrivez la quantité dans les fiches : en volume pour un liquide, en poids pour un
+    produit pesé, à la pièce pour ce qui se compte.
+  </p>
+  <p>
+    Un changement de prix est enregistré : le bouton <strong>Historique</strong> de chaque produit
+    montre les prix successifs. Le bouton <strong>PDF commande</strong> imprime la liste des produits
+    du fournisseur avec leurs codes.
+  </p>
+
+  <h3 id="csv">Importer un tarif (CSV)</h3>
+  <p>
+    Pour beaucoup de produits, préparez un tableau dans Excel et importez-le avec
+    <strong>Importer CSV</strong>, sur la page Fournisseurs. Le bouton <strong>Modèle CSV</strong>,
+    juste à côté, télécharge un <a href="/modeles/modele-tarif-fournisseur.csv" download>fichier
+    d'exemple</a> avec les bonnes colonnes :
+  </p>
+  <pre>Fournisseur;Produit;Code fournisseur;Prix origine;Unité origine;Prix unitaire;Unité
+Metro;Crème liquide 35 % – bidon 5 L;100001;24,50;pc;4,90;l
+Primeur;Citron jaune;;3,80;kg;3,80;kg</pre>
+  <ul>
+    <li>Les colonnes <strong>Fournisseur</strong> et <strong>Produit</strong> sont obligatoires ; les
+      autres peuvent rester vides.</li>
+    <li>Unités acceptées : kg, g, l, cl, ml, pc (pièce, bouteille, sachet, carton… comptent comme pc).</li>
+    <li>Séparateur « ; » (Excel en français) ou « , » ; décimales avec virgule acceptées.</li>
+    <li>Un fournisseur ou un produit dont le nom ressemble à un existant déclenche une question :
+      mettre à jour l'existant ou en créer un nouveau. Réimporter un tarif met donc les prix à jour
+      sans doublons.</li>
+  </ul>
+
+  <h2 id="unites">La règle des unités</h2>
+  <p>
+    La quantité d'un ingrédient et le prix unitaire de son produit doivent appartenir à la même
+    famille : poids (kg, g), volume (l, cl, ml) ou pièces (pc). Dans une même famille, l'application
+    convertit seule ; entre deux familles, elle ne calcule rien, car elle ne connaît pas la densité
+    des produits.
+  </p>
+  <table>
+    <tr><th>Quantité dans la fiche</th><th>Prix unitaire du produit</th><th>Résultat</th></tr>
+    <tr><td>500 ml</td><td>4,90 €/l</td><td>2,45 €</td></tr>
+    <tr><td>250 g</td><td>6,40 €/kg</td><td>1,60 €</td></tr>
+    <tr><td>3 pc</td><td>0,33 €/pc</td><td>0,99 €</td></tr>
+    <tr><td>0,2 kg</td><td>4,90 €/l</td><td>pas de coût : unités incompatibles</td></tr>
+    <tr><td>500</td><td>4,90 €/l</td><td>pas de coût : quantité sans unité</td></tr>
+    <tr><td>2 cs</td><td>4,90 €/l</td><td>pas de coût : unité non reconnue</td></tr>
+  </table>
+  <p>
+    Quand le prix est connu et que l'unité ne convient pas, un avertissement s'affiche sous la ligne
+    de l'ingrédient, au moment de la saisie. Corrigez alors l'une des deux unités : celle de la fiche
+    ou celle du produit.
+  </p>
+  <p>
+    Unités reconnues dans les quantités : kg, g, l, cl, ml, pc (et les variantes gr, lt, pz, pcs).
+    Les cuillères, pincées ou « QS » restent sur la fiche, sans coût.
+  </p>
+
+  <h3 id="rendement">Le rendement d'un ingrédient (Rend. %)</h3>
+  <p>
+    Pour un produit qui perd du poids au parage (poisson, viande, légumes), indiquez la quantité nette
+    utilisée et son rendement en %. Exemple : 150 g de filet avec un rendement de 70 % coûtent comme
+    214 g de poisson entier. Vide, le rendement vaut 100 %.
+  </p>
+
+  <h2 id="fiche">Écrire une fiche</h2>
+  <p>
+    Une fiche se remplit de haut en bas ; seuls le titre, les portions et les ingrédients comptent
+    pour le food cost.
+  </p>
+  <p><strong>En-tête</strong></p>
+  <ul>
+    <li><strong>Titre</strong>, <strong>Catégorie</strong> (liste regroupée par point de vente) et
+      <strong>Portions</strong>.</li>
+    <li><strong>Prix de vente TTC / portion</strong> et <strong>TVA %</strong> (10 % par défaut,
+      restauration sur place) : facultatifs, ils donnent le ratio matière et la marge.</li>
+    <li><strong>Rendement de la recette</strong> : seulement pour une base qui servira de
+      sous-recette (voir plus bas).</li>
+  </ul>
+  <p><strong>Chaque ingrédient</strong> occupe deux lignes :</p>
+  <ol>
+    <li>Première ligne : le nom affiché sur la fiche (« Crème »), la quantité (« 500 ml ») et une
+      note facultative (« bien froide »).</li>
+    <li>Deuxième ligne : le produit du fournisseur, le fournisseur, son prix unitaire, le rendement et
+      le coût de la ligne. Tapez le fournisseur, puis les premières lettres du produit : la liste
+      propose ses produits, choisissez « Crème liquide 35 % – bidon 5 L ».</li>
+  </ol>
+  <p>
+    Si vous tapez un prix pour un produit qui n'existe pas encore, l'application le crée dans le
+    tarif de ce fournisseur.
+  </p>
+  <p>
+    <strong>Sous-recettes</strong> (fonds, sauces, pâtes de base). Le bouton <strong>Utiliser une
+    sous-recette</strong> remplace le produit par une autre fiche ; son coût vient de cette fiche.
+    Dans la fiche de base, indiquez le <strong>Rendement de la recette</strong> (par exemple 5 l pour
+    un fond) : la sous-recette est alors comptée au litre. Sans rendement, elle est comptée à la portion.
+  </p>
+  <p>
+    <strong>Le reste de la fiche</strong> : procédure (une étape par case), matériel, allergènes,
+    profils HACCP et de conservation, suggestions pour l'étiquette, notes. Ces champs n'entrent pas
+    dans le calcul.
+  </p>
+  <p>
+    <strong>Enregistrer.</strong> Le bouton <strong>Enregistrer</strong> écrit la fiche dans votre
+    espace. En passant à un autre écran ou à une nouvelle fiche, l'application enregistre aussi les
+    modifications en cours. Les fiches enregistrées se retrouvent dans <strong>Bibliothèque fiches</strong>.
+  </p>
+
+  <h2 id="food-cost">Lire le food cost</h2>
+  <p>
+    Le cadre en haut de l'aperçu donne le coût par portion et le total de la recette, calculés avec
+    les prix actuels du tarif : quand un prix fournisseur change, toutes les fiches qui l'utilisent
+    changent aussi.
+  </p>
+  <ul>
+    <li><strong>Coût partiel · 3/4 ingrédients</strong> signale qu'un ou plusieurs ingrédients n'ont
+      pas de coût : le total est alors sous-estimé. Cliquez sur la ligne pour voir, ingrédient par
+      ingrédient, ce qui manque.</li>
+    <li>Avec un <strong>prix de vente TTC</strong>, l'aperçu ajoute le prix HT, le ratio matière
+      (coût / prix HT), la marge HT et le coefficient (prix HT / coût).</li>
+  </ul>
+  <table>
+    <tr><th>Raison affichée</th><th>Que faire</th></tr>
+    <tr><td>aucun fournisseur indiqué</td><td>Indiquer le fournisseur, puis choisir le produit</td></tr>
+    <tr><td>produit introuvable chez ce fournisseur</td><td>Choisir le produit dans la liste proposée, ou l'ajouter au tarif</td></tr>
+    <tr><td>produit sans prix</td><td>Compléter le prix unitaire dans le tarif du fournisseur</td></tr>
+    <tr><td>quantité manquante ou illisible</td><td>Écrire un nombre suivi d'une unité : « 500 ml »</td></tr>
+    <tr><td>quantité sans unité</td><td>Ajouter l'unité : « 500 » devient « 500 ml »</td></tr>
+    <tr><td>unité non reconnue</td><td>Utiliser g, kg, ml, cl, l ou pc</td></tr>
+    <tr><td>unités incompatibles</td><td>Mettre la quantité et le prix dans la même famille (<a href="#unites">règle des unités</a>)</td></tr>
+    <tr><td>sous-recette sans coût</td><td>Ouvrir la sous-recette et compléter ses prix</td></tr>
+  </table>
+
+  <h2 id="export">Imprimer et exporter</h2>
+  <p>
+    Chaque fiche s'imprime ou s'exporte depuis les boutons au-dessus de l'aperçu ; la bibliothèque
+    exporte toutes les fiches d'un coup.
+  </p>
+  <table>
+    <tr><th>Bouton</th><th>Où</th><th>Résultat</th></tr>
+    <tr><td>Imprimer</td><td>Fiche</td><td>La fiche telle qu'elle apparaît dans l'aperçu</td></tr>
+    <tr><td>Exporter PDF</td><td>Fiche</td><td>Un PDF A4 pour la brigade ou le classeur</td></tr>
+    <tr><td>Exporter JSON</td><td>Fiche</td><td>Le fichier complet de la fiche, réimportable</td></tr>
+    <tr><td>Importer JSON</td><td>Fiche</td><td>Une copie de la fiche, comme nouvelle fiche</td></tr>
+    <tr><td>Exporter toutes (JSON)</td><td>Bibliothèque</td><td>Toutes les fiches dans un seul fichier, prix compris (format 1.1)</td></tr>
+    <tr><td>Exporter toutes (PDF ZIP)</td><td>Bibliothèque</td><td>Un PDF par fiche, dans une archive ZIP</td></tr>
+    <tr><td>PDF commande</td><td>Tarif fournisseur</td><td>La liste des produits du fournisseur avec leurs codes</td></tr>
+  </table>
+  <p>
+    Une fiche importée garde les noms de ses produits et fournisseurs. Si votre tarif contient les
+    mêmes noms, le coût est retrouvé ; sinon, rechoisissez le produit dans la liste. Exportez
+    régulièrement vos fiches importantes : c'est votre copie de sécurité, que vous gardez chez vous.
+  </p>
+
+  <h2 id="ia">Utiliser les JSON avec une IA</h2>
+  <p>
+    Un fichier JSON décrit la fiche en texte structuré : titre, portions, ingrédients et quantités,
+    fournisseurs, prix, étapes, allergènes. Les assistants d'IA (Claude, ChatGPT, Le Chat…) le lisent
+    sans difficulté : joignez le fichier à la conversation et posez votre question.
+  </p>
+  <p><strong>Avec une fiche (Exporter JSON)</strong></p>
+  <ul>
+    <li>Adapter les quantités : « Recalcule cette fiche pour 40 portions, quantités arrondies au gramme. »</li>
+    <li>Traduire : « Traduis la fiche en anglais pour un commis qui ne parle pas français. »</li>
+    <li>Écrire pour la carte : « Propose trois descriptions de 15 mots pour la carte, sans prix. »</li>
+    <li>Relire : « Quelles étapes ou quantités manquent ? Quels allergènes devrais-je vérifier ? »</li>
+  </ul>
+  <p><strong>Avec toute la bibliothèque (Exporter toutes JSON)</strong></p>
+  <ul>
+    <li>« Classe les fiches par coût par portion et repère celles qui dépassent 30 % du prix de vente HT. »</li>
+    <li>« Si la crème passe de 4,90 à 5,60 €/l, quelles fiches sont touchées et de combien ? »</li>
+    <li>« Quels produits apparaissent dans le plus de fiches ? »</li>
+  </ul>
+  <p>
+    <strong>Créer une fiche avec l'IA, puis l'importer.</strong> Donnez à l'IA une fiche exportée
+    comme modèle et votre recette en texte libre, puis demandez :
+  </p>
+  <pre>Voici une fiche exportée de Fiches-Recettes (modèle) et ma recette.
+Réponds uniquement avec un fichier JSON au même format :
+mêmes champs, quantités écrites comme « 500 ml » ou « 250 g »,
+une étape par élément de « steps ».</pre>
+  <p>
+    Enregistrez la réponse dans un fichier .json, puis <strong>Importer JSON</strong> : la fiche
+    arrive comme nouvelle fiche. Contrôlez les unités et reliez chaque ingrédient à son produit.
+    L'import accepte une fiche à la fois (format « Exporter JSON »), pas le fichier de toute la
+    bibliothèque.
+  </p>
+  <p><strong>Précautions</strong></p>
+  <ul>
+    <li>Vos recettes et vos prix partent chez le fournisseur de l'IA. Vérifiez dans ses réglages s'il
+      les utilise pour entraîner ses modèles, et retirez les prix quand la question n'en a pas besoin.</li>
+    <li>L'IA peut se tromper, surtout sur les calculs : vérifiez les quantités importantes.</li>
+    <li>Les allergènes restent sous votre responsabilité : une liste proposée par l'IA est une aide à
+      la relecture, jamais une information à afficher telle quelle.</li>
+  </ul>
+
+  <h2 id="limites">Ce que l'application ne fait pas encore</h2>
+  <p>
+    Ces limites sont connues ; vos retours pendant le pilote décideront de l'ordre dans lequel elles
+    seront levées.
+  </p>
+  <ul>
+    <li>Pas de conversion entre poids et volume (pas de densité par produit).</li>
+    <li>Pas de changement de mot de passe ni de récupération par e-mail. En cas d'oubli,
+      écrivez-moi : je vous transmets un nouveau mot de passe provisoire, par téléphone ou par
+      message, jamais par e-mail.</li>
+    <li>Pas d'ajout de collaborateurs depuis l'application : demandez-moi de créer leur compte, en
+      lecture seule ou avec droit de modification.</li>
+    <li>Un compte n'ouvre qu'un seul établissement : il faut une adresse e-mail par établissement.</li>
+    <li>Les allergènes sont saisis à la main sur chaque fiche ; ils ne sont pas déduits des produits.</li>
+    <li>Pas de suivi des stocks, des commandes ni des ventes.</li>
+  </ul>
+
+  <h2 id="aide">Compte, sécurité et aide</h2>
+  <p>
+    Vos données ne sont visibles que par les comptes de votre établissement ; l'aide passe par le
+    bouton <strong>Une question ?</strong>.
+  </p>
+  <ul>
+    <li><strong>Déconnexion</strong> : sur un ordinateur partagé, cliquez sur <strong>Se
+      déconnecter</strong> en fin de travail. La fiche en cours et sa copie locale sont alors effacées
+      du navigateur ; si elle n'est pas enregistrée, l'application vous prévient.</li>
+    <li><strong>Session</strong> : elle se ferme d'elle-même quand l'onglet est fermé, ou au bout de
+      8 heures.</li>
+    <li><strong>Lecture seule</strong> : un compte « consultation » voit les fiches et les tarifs sans
+      pouvoir les modifier ; utile pour la brigade.</li>
+    <li><strong>Une question ?</strong> (en haut de l'écran) ouvre un e-mail vers moi, avec
+      l'établissement et l'écran en cours déjà indiqués. Décrivez ce que vous vouliez faire et ce qui
+      s'est passé ; une capture d'écran aide beaucoup.</li>
+    <li><strong>Vos droits</strong> : les pages <a href="/legal/confidentialite.html">Confidentialité</a>,
+      <a href="/legal/mentions-legales.html">Mentions légales</a> et
+      <a href="/legal/conditions-pilote.html">Conditions du pilote</a> sont en bas de chaque écran.</li>
+  </ul>
+  <p>Contact : Michele Valsania, <a href="mailto:michele.valsania@chefside.fr">michele.valsania@chefside.fr</a>.</p>
+
+  <footer>
+    <a href="/legal/confidentialite.html">Confidentialité</a>
+    <a href="/legal/mentions-legales.html">Mentions légales</a>
+    <a href="/legal/conditions-pilote.html">Conditions du pilote</a>
+    <a href="/">Fiches-Recettes</a>
+  </footer>
+</main>
+</body>
+</html>
