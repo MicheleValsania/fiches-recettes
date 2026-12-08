@@ -2,11 +2,13 @@ import type { FicheTechnique, IngredientLine } from "../types/fiche";
 import {
   computeFicheUnitCost,
   computeFoodCostSummary,
+  ingredientCostIssue,
   computeIngredientCost,
   computeSellingMetrics,
   formatCurrency,
 } from "../utils/costing";
 import { localeByLang, t, type Lang } from "../i18n";
+import { costIssueText } from "../utils/costIssueText";
 
 type Props = {
   fiche: FicheTechnique;
@@ -127,7 +129,11 @@ export default function FichePreview({ fiche, lang, getPriceForIngredient }: Pro
               <ul>
                 {foodCost.incompleteIngredients.map((ingredient, index) => (
                   <li key={`${ingredient.name}-${index}`}>
-                    {ingredient.displayName || ingredient.name || ingredient.qty}
+                    <strong>{ingredient.displayName || ingredient.name || ingredient.qty}</strong>
+                    {(() => {
+                      const issue = ingredientCostIssue(ingredient);
+                      return issue ? ` : ${costIssueText(lang, issue)}` : null;
+                    })()}
                   </li>
                 ))}
               </ul>

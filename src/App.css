@@ -1742,3 +1742,22 @@
 .portal-legal { position: relative; z-index: 1; color: var(--portal-ink); }
 .portal-consent { margin: 0; font-size: 13px; line-height: 1.5; opacity: 0.8; }
 .portal-consent a { color: inherit; }
+
+/* Raison pour laquelle le coût d'un ingrédient ne se calcule pas */
+.ingredient-warning {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #fff4e5;
+  color: #7c2d12;
+  font-size: 12px;
+}
+.foodcost-incomplete li { margin: 2px 0; }
+
+.field-help {
+  margin: 6px 0 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0.75;
+  max-width: 760px;
+}
