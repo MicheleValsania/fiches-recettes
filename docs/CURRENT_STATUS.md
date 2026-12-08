@@ -94,6 +94,19 @@ npm run lint
 npm run build
 ```
 
+## Membri di un'organizzazione esistente
+
+L'iscrizione dal portale crea sempre una nuova organizzazione. Per aggiungere una persona a un'organizzazione già esistente (per default quella del campeggio), dalla cartella del progetto, con `.env.railway` compilato:
+
+```powershell
+npm run membres:ajouter -- --email second@exemple.fr --nom "Prénom Nom" --role editor
+```
+
+- Ruoli: `owner`, `admin`, `editor` (lettura e scrittura), `viewer` (sola lettura).
+- `--organisation <id>` per un'altra organizzazione.
+- La password provvisoria viene mostrata una sola volta; oggi non si può cambiare dall'app.
+- Un'e-mail già usata viene rifiutata: il login apre una sola organizzazione per account.
+
 Stato dell'ultima verifica completa:
 
 - 12 test server superati.
