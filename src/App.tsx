@@ -9,7 +9,7 @@ import PriceChangesPanel from "./components/PriceChangesPanel";
 import PriceHistory from "./components/PriceHistory";
 import FichePreview from "./components/FichePreview";
 import AuthPortal from "./components/AuthPortal";
-import LegalLinks from "./components/LegalLinks";
+import LegalLinks, { GuideLink } from "./components/LegalLinks";
 import OnboardingHub, {
   type OnboardingState,
   type OnboardingStepId,
@@ -1984,6 +1984,7 @@ export default function App() {
                 >
                   {t(lang, "app.csvTemplate")}
                 </a>
+                <GuideLink lang={lang} section="csv" className="toolbar-guide-link" />
                 <button
                   className="btn btn-outline"
                   onClick={async () => {
@@ -2189,7 +2190,9 @@ export default function App() {
                 {t(lang, "app.addProduct")}
               </button>
             </div>
-            <p className="field-help">{t(lang, "help.prices")}</p>
+            <p className="field-help">
+              {t(lang, "help.prices")} <GuideLink lang={lang} section="fournisseurs" />
+            </p>
 
             {(() => {
               const missingCodes = supplierProducts.filter((product) => !product.supplierCode?.trim()).length;

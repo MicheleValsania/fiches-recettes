@@ -9,6 +9,7 @@ import {
 } from "../utils/costing";
 import { localeByLang, t, type Lang } from "../i18n";
 import { costIssueText } from "../utils/costIssueText";
+import { GuideLink } from "./LegalLinks";
 
 type Props = {
   fiche: FicheTechnique;
@@ -125,7 +126,9 @@ export default function FichePreview({ fiche, lang, getPriceForIngredient }: Pro
                   total: foodCost.ingredientCount,
                 })}
               </summary>
-              <div>{t(lang, "preview.foodCostCompleteHint")}</div>
+              <div>
+                {t(lang, "preview.foodCostCompleteHint")} <GuideLink lang={lang} section="food-cost" className="no-print" />
+              </div>
               <ul>
                 {foodCost.incompleteIngredients.map((ingredient, index) => (
                   <li key={`${ingredient.name}-${index}`}>

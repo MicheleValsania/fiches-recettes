@@ -8,6 +8,7 @@ import {
   parseQtyUnit,
 } from "../utils/costing";
 import { costIssueText } from "../utils/costIssueText";
+import { GuideLink } from "./LegalLinks";
 import { t, type Lang } from "../i18n";
 import { listCategories, listFichesFromDb, type CategoryListItem, type FicheListItem } from "../utils/db";
 import type { SubRecipeCost } from "../utils/subRecipeCosts";
@@ -855,7 +856,11 @@ export default function FicheForm({
               const issue = ingredientCostIssue({ ...ing, unitPrice: info.unitPrice, unitPriceUnit: unit });
               return issue ? (
                 <div className="ingredient-warning" role="status">
-                  {costIssueText(lang, issue)}
+                  {costIssueText(lang, issue)}{" "}
+                  <GuideLink
+                    lang={lang}
+                    section={["unitMismatch", "missingUnit", "unknownUnit"].includes(issue.code) ? "unites" : "food-cost"}
+                  />
                 </div>
               ) : null;
             })()}

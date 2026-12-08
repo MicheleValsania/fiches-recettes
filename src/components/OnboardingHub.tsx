@@ -1,3 +1,4 @@
+import { GuideLink } from "./LegalLinks";
 import { useEffect, useState } from "react";
 import type { Lang } from "../i18n";
 
@@ -220,6 +221,9 @@ export default function OnboardingHub({ lang, progress, autoStart, onChange }: P
                     <p>{guide.text}</p>
                   </details>
                 ))}
+                <p className="onboarding-guide-link">
+                  <GuideLink lang={lang} />
+                </p>
               </div>
             )}
           </aside>
