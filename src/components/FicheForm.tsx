@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FicheTechnique, HaccpProfile, IngredientLine, QtyUnit, StorageProfile } from "../types/fiche";
-import { computeIngredientCost, DEFAULT_VAT_RATE_PCT, formatCurrency, parseQtyUnit } from "../utils/costing";
+import {
+  computeIngredientCost,
+  DEFAULT_VAT_RATE_PCT,
+  formatCurrency,
+  ingredientCostIssue,
+  parseQtyUnit,
+} from "../utils/costing";
+import { costIssueText } from "../utils/costIssueText";
 import { t, type Lang } from "../i18n";
 import { listCategories, listFichesFromDb, type CategoryListItem, type FicheListItem } from "../utils/db";
 import type { SubRecipeCost } from "../utils/subRecipeCosts";
@@ -839,6 +846,19 @@ export default function FicheForm({
               </div>
             </div>
             )}
+            {(() => {
+              // Avertissement dès la saisie, seulement quand le prix est connu :
+              // pendant que l'on choisit encore le produit, pas de bruit.
+              const info = getPriceForIngredient(ing);
+              const unit = parseQtyUnit(info?.unit);
+              if (info?.unitPrice == null || !unit || !ing.qty.trim()) return null;
+              const issue = ingredientCostIssue({ ...ing, unitPrice: info.unitPrice, unitPriceUnit: unit });
+              return issue ? (
+                <div className="ingredient-warning" role="status">
+                  {costIssueText(lang, issue)}
+                </div>
+              ) : null;
+            })()}
           </div>
         ))}
       </div>

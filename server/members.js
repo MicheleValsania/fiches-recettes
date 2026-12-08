@@ -59,3 +59,24 @@ export async function addMember(pool, { tenantId, email, displayName, role }) {
     client.release();
   }
 }
+
+/** Remplace le mot de passe d'un compte existant par un mot de passe provisoire. */
+export async function resetPassword(pool, { email }) {
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  const password = temporaryPassword();
+  const passwordHash = await hashPassword(password);
+  const { rows } = await pool.query(
+    `UPDATE app_users SET password_hash = $2
+     WHERE lower(email) = $1
+     RETURNING id, email, display_name AS "displayName",
+       (SELECT tenant.name
+          FROM tenant_memberships AS membership
+          JOIN tenants AS tenant ON tenant.id = membership.tenant_id
+         WHERE membership.user_id = app_users.id
+         ORDER BY membership.created_at ASC
+         LIMIT 1) AS "tenantName"`,
+    [normalizedEmail, passwordHash]
+  );
+  if (!rows[0]) throw new Error(`Aucun compte pour ${normalizedEmail}.`);
+  return { ...rows[0], password };
+}

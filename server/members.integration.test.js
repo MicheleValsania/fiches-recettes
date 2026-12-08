@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { addMember } from "./members.js";
+import { addMember, resetPassword } from "./members.js";
 import { loginLegacy, registerTenant, request, startIntegrationServer, testDatabaseUrl } from "./integrationHarness.js";
 
 const DEFAULT_TENANT = "00000000-0000-4000-8000-000000000001";
@@ -99,5 +99,33 @@ test(
     );
     const { rows } = await pool.query("SELECT count(*)::int AS n FROM app_users WHERE lower(email) = 'a@b.test'");
     assert.equal(rows[0].n, 0);
+  }
+);
+
+test(
+  "resetting a password replaces the old one and keeps the organisation",
+  { skip: !testDatabaseUrl, timeout: 30_000 },
+  async (t) => {
+    const { baseUrl, pool } = await startIntegrationServer(t);
+    await registerTenant(baseUrl, { email: "chef@bistrot.test", organizationName: "Bistrot" });
+
+    const reset = await resetPassword(pool, { email: " CHEF@bistrot.test " });
+    assert.equal(reset.email, "chef@bistrot.test");
+    assert.equal(reset.tenantName, "Bistrot");
+    assert.ok(reset.password.length >= 16);
+
+    const oldLogin = await request(baseUrl, "/api/auth/login", {
+      method: "POST",
+      body: { email: "chef@bistrot.test", password: "tenant-password-123" },
+    });
+    assert.equal(oldLogin.response.status, 401);
+    const newLogin = await request(baseUrl, "/api/auth/login", {
+      method: "POST",
+      body: { email: "chef@bistrot.test", password: reset.password },
+    });
+    assert.equal(newLogin.response.status, 200);
+    assert.equal(newLogin.payload.tenant.name, "Bistrot");
+
+    await assert.rejects(resetPassword(pool, { email: "inconnu@bistrot.test" }), /aucun compte/i);
   }
 );

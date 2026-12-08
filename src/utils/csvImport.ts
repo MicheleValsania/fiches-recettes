@@ -17,7 +17,24 @@ function normalizeText(value: string) {
     .replace(/\s+/g, " ");
 }
 
-function parseCsv(text: string): string[][] {
+/**
+ * Excel en français enregistre les CSV avec « ; » (la virgule sert aux décimales).
+ * On choisit le séparateur le plus présent sur la première ligne non vide, hors guillemets.
+ */
+export function detectDelimiter(text: string): "," | ";" {
+  const firstLine = text.split(/\r?\n/).find((line) => line.trim()) ?? "";
+  let commas = 0;
+  let semicolons = 0;
+  let inQuotes = false;
+  for (const ch of firstLine) {
+    if (ch === '"') inQuotes = !inQuotes;
+    else if (!inQuotes && ch === ",") commas += 1;
+    else if (!inQuotes && ch === ";") semicolons += 1;
+  }
+  return semicolons > commas ? ";" : ",";
+}
+
+function parseCsv(text: string, delimiter: "," | ";" = ","): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let current = "";
@@ -45,7 +62,7 @@ function parseCsv(text: string): string[][] {
       continue;
     }
 
-    if (ch === ",") {
+    if (ch === delimiter) {
       row.push(current);
       current = "";
       continue;
@@ -233,7 +250,7 @@ function findHeaderIndexes(row: string[]) {
 }
 
 export function parseSupplierCsv(text: string): SupplierCsvItem[] {
-  const rows = parseCsv(text);
+  const rows = parseCsv(text, detectDelimiter(text));
   const items: SupplierCsvItem[] = [];
   let header: {
     supplier: number;

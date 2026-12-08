@@ -1666,6 +1666,27 @@ export default function App() {
                 <option value="it">Italiano</option>
               </select>
             </div>
+            <a
+              className="btn btn-ghost"
+              href={(() => {
+                // Contexte utile pour répondre, sans données des fiches.
+                const body = [
+                  "",
+                  "",
+                  "---",
+                  `${t(lang, "help.mailContext")}`,
+                  `Organisation : ${apiSession?.tenant.name || "-"}`,
+                  `Écran : ${view}`,
+                  `Langue : ${lang}`,
+                  `Navigateur : ${navigator.userAgent}`,
+                ].join("\n");
+                return `mailto:michele.valsania@chefside.fr?subject=${encodeURIComponent(
+                  "Fiches-Recettes – question"
+                )}&body=${encodeURIComponent(body)}`;
+              })()}
+            >
+              {t(lang, "help.ask")}
+            </a>
             <button className="btn btn-outline" onClick={onLogout} title={apiSession?.tenant.name || ""}>
               {t(lang, "app.logout")}
             </button>
@@ -1955,6 +1976,14 @@ export default function App() {
                   />
                   {t(lang, "app.importCsv")}
                 </label>
+                <a
+                  className="btn btn-ghost"
+                  href="/modeles/modele-tarif-fournisseur.csv"
+                  download
+                  title={t(lang, "app.csvTemplateHint")}
+                >
+                  {t(lang, "app.csvTemplate")}
+                </a>
                 <button
                   className="btn btn-outline"
                   onClick={async () => {
@@ -2160,6 +2189,7 @@ export default function App() {
                 {t(lang, "app.addProduct")}
               </button>
             </div>
+            <p className="field-help">{t(lang, "help.prices")}</p>
 
             {(() => {
               const missingCodes = supplierProducts.filter((product) => !product.supplierCode?.trim()).length;

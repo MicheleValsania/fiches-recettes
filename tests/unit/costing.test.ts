@@ -3,6 +3,7 @@ import test from "node:test";
 
 import type { FicheTechnique, IngredientLine } from "../../src/types/fiche.ts";
 import {
+  ingredientCostIssue,
   computeFicheUnitCost,
   computeFoodCostSummary,
   computeIngredientCost,
@@ -147,4 +148,37 @@ test("cycles, missing fiches and missing yields are reported", async () => {
   assert.equal(costs.root.error, "cycle");
   assert.equal(costs.noYield.error, "no_yield");
   assert.equal(costs.noYield.unitPrice, null);
+});
+
+test("explains why an ingredient has no cost", () => {
+  const priced = (qty: string, unitPriceUnit: IngredientLine["unitPriceUnit"]): IngredientLine => ({
+    name: "Crème Debic 5 L",
+    qty,
+    supplier: "Metro",
+    supplierProductId: "p1",
+    unitPrice: 4.9,
+    unitPriceUnit,
+  });
+  // Le cas de la crème : prix au kg, quantité en ml.
+  assert.deepEqual(ingredientCostIssue(priced("500 ml", "kg")), {
+    code: "unitMismatch",
+    qtyUnit: "ml",
+    priceUnit: "kg",
+  });
+  assert.equal(ingredientCostIssue(priced("500 ml", "l")), null);
+  assert.equal(ingredientCostIssue(priced("2", "pc")), null);
+  assert.deepEqual(ingredientCostIssue(priced("500", "l")), { code: "missingUnit", priceUnit: "l" });
+  assert.deepEqual(ingredientCostIssue(priced("2 cs", "l")), {
+    code: "unknownUnit",
+    qtyUnit: "cs",
+    priceUnit: "l",
+  });
+  assert.deepEqual(ingredientCostIssue(priced("", "l")), { code: "noQty" });
+  assert.deepEqual(ingredientCostIssue({ name: "Sel", qty: "5 g" }), { code: "noSupplier" });
+  assert.deepEqual(ingredientCostIssue({ name: "Sel", qty: "5 g", supplier: "Metro" }), { code: "noProduct" });
+  assert.deepEqual(
+    ingredientCostIssue({ name: "Sel", qty: "5 g", supplier: "Metro", supplierProductId: "p2" }),
+    { code: "noPrice" }
+  );
+  assert.deepEqual(ingredientCostIssue({ name: "Fond", qty: "1 l", subFicheId: "f1" }), { code: "subRecipe" });
 });

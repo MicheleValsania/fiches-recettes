@@ -3,6 +3,8 @@ import type { FicheTechnique, IngredientLine, QtyUnit } from "../types/fiche.ts"
 type ParsedQty = {
   value: number;
   unit?: QtyUnit;
+  /** Unit as typed when it is not recognised (e.g. "cs", "tbsp"). */
+  unknownUnit?: string;
 };
 
 export type FoodCostSummary = {
@@ -46,7 +48,7 @@ function parseQuantity(qty: string): ParsedQty | null {
   if (!unitRaw) return { value };
 
   const unit = UNIT_ALIASES[unitRaw];
-  if (!unit) return { value };
+  if (!unit) return { value, unknownUnit: unitRaw };
 
   return { value, unit };
 }
@@ -98,6 +100,37 @@ function qtyInPriceUnit(parsed: ParsedQty, unitPriceUnit: IngredientLine["unitPr
   }
 
   return null;
+}
+
+export type IngredientCostIssue =
+  | { code: "subRecipe" }
+  | { code: "noSupplier" }
+  | { code: "noProduct" }
+  | { code: "noPrice" }
+  | { code: "noQty" }
+  | { code: "missingUnit"; priceUnit: QtyUnit }
+  | { code: "unknownUnit"; qtyUnit: string; priceUnit: QtyUnit }
+  | { code: "unitMismatch"; qtyUnit: QtyUnit; priceUnit: QtyUnit };
+
+/**
+ * Why the cost of an ingredient line cannot be computed (null when it can).
+ * The line must already carry the resolved price (unitPrice / unitPriceUnit), as in the preview.
+ */
+export function ingredientCostIssue(ingredient: IngredientLine): IngredientCostIssue | null {
+  if (ingredient.unitPrice == null || !ingredient.unitPriceUnit) {
+    if (ingredient.subFicheId) return { code: "subRecipe" };
+    if (!ingredient.supplier?.trim() && !ingredient.supplierId) return { code: "noSupplier" };
+    if (ingredient.supplierProductId) return { code: "noPrice" };
+    return { code: "noProduct" };
+  }
+  const priceUnit = ingredient.unitPriceUnit;
+  const parsed = parseQuantity(ingredient.qty || "");
+  if (!parsed) return { code: "noQty" };
+  if (qtyInPriceUnit(parsed, priceUnit) != null) return null;
+  if (parsed.unknownUnit) return { code: "unknownUnit", qtyUnit: parsed.unknownUnit, priceUnit };
+  if (!parsed.unit) return { code: "missingUnit", priceUnit };
+  // Familles différentes (poids / volume / pièce) : pas de conversion possible.
+  return { code: "unitMismatch", qtyUnit: parsed.unit, priceUnit };
 }
 
 /** Usable yield as a 0-1 factor; invalid or missing values mean 100%. */

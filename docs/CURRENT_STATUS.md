@@ -107,6 +107,14 @@ npm run membres:ajouter -- --email second@exemple.fr --nom "Prénom Nom" --role 
 - La password provvisoria viene mostrata una sola volta; oggi non si può cambiare dall'app.
 - Un'e-mail già usata viene rifiutata: il login apre una sola organizzazione per account.
 
+Password dimenticata (nessun recupero via e-mail per ora):
+
+```powershell
+npm run membres:reinitialiser -- --email chef@exemple.fr
+```
+
+Genera una nuova password provvisoria, mostrata una sola volta; la vecchia smette di funzionare. Una sessione già aperta resta valida fino alla scadenza (8 h al massimo).
+
 Stato dell'ultima verifica completa:
 
 - 12 test server superati.

@@ -12,6 +12,7 @@ import {
   ensurePriceHistorySchema,
   recordPriceChange,
 } from "./prices.js";
+import { seedExample } from "./exampleData.js";
 import { MAX_SERVICE_CODE_UPDATES, applyServiceCodeUpdates, readServiceCatalog } from "./catalogLinks.js";
 
 const app = express();
@@ -239,6 +240,7 @@ route("post", "/api/auth/register", async (req, res) => {
       [newTenantId, userId]
     );
     await seedCategories(client, newTenantId);
+    await seedExample(client, newTenantId);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
