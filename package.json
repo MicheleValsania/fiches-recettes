@@ -24,7 +24,7 @@
     "test:e2e": "node scripts/e2e.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:unit": "tsc -p tsconfig.unit.json && node --test .tmp/unit/tests/unit/costing.test.js .tmp/unit/tests/unit/localDraft.test.js .tmp/unit/tests/unit/csvImport.test.js .tmp/unit/tests/unit/nameMatch.test.js .tmp/unit/tests/unit/quantity.test.js .tmp/unit/tests/unit/catalog.test.js .tmp/unit/tests/unit/subRecipeConversion.test.js .tmp/unit/tests/unit/pageBreaks.test.js"
+    "test:unit": "tsc -p tsconfig.unit.json && node --test .tmp/unit/tests/unit/costing.test.js .tmp/unit/tests/unit/localDraft.test.js .tmp/unit/tests/unit/csvImport.test.js .tmp/unit/tests/unit/nameMatch.test.js .tmp/unit/tests/unit/quantity.test.js .tmp/unit/tests/unit/catalog.test.js .tmp/unit/tests/unit/subRecipeConversion.test.js .tmp/unit/tests/unit/pageBreaks.test.js .tmp/unit/tests/unit/library.test.js"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.1",
