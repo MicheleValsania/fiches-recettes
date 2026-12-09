@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FicheTechnique, HaccpProfile, IngredientLine, QtyUnit, StorageProfile } from "../types/fiche";
 import {
   computeIngredientCost,
@@ -8,6 +8,7 @@ import {
   parseQtyUnit,
 } from "../utils/costing";
 import { costIssueText } from "../utils/costIssueText";
+import { findMatch, normalizeName, sameName } from "../utils/nameMatch";
 import { GuideLink, type GuideSection } from "./LegalLinks";
 
 /** En dessous, le rendement d'un ingrédient est signalé (le coût est divisé par ce %). */
@@ -33,6 +34,8 @@ type Props = {
   ) => { unitPrice: number | null; unit: string | null } | null;
   onPriceIndexRefresh: (ingredientsv: FicheTechnique["ingredients"]) => Promise<void> | void;
   subRecipeCosts: Record<string, SubRecipeCost>;
+  /** Un fournisseur ou un produit vient d'être créé depuis la fiche (message, Premiers pas). */
+  onCatalogCreated?: (event: { kind: "supplier" | "product" | "price"; name: string }) => void;
 };
 
 const QTY_UNITS: QtyUnit[] = ["kg", "g", "l", "cl", "ml", "pc"];
@@ -74,7 +77,11 @@ export default function FicheForm({
   getPriceForIngredient,
   onPriceIndexRefresh,
   subRecipeCosts,
+  onCatalogCreated,
 }: Props) {
+  // Réponse déjà donnée pour un nom proche d'un existant : une seule question par nom,
+  // même si plusieurs champs de la ligne demandent le fournisseur coup sur coup.
+  const catalogChoices = useRef(new Map<string, { id: string; name: string } | "new">());
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [categories, setCategories] = useState<CategoryListItem[]>([]);
   const [categorySelectEnabled, setCategorySelectEnabled] = useState(false);
@@ -136,13 +143,6 @@ export default function FicheForm({
     };
   }, []);
 
-  const suppliersByName = useMemo(() => {
-    const map = new Map<string, Supplier>();
-    for (const s of suppliers) {
-      map.set(s.name.toLowerCase(), s);
-    }
-    return map;
-  }, [suppliers]);
 
   const categoriesByPointVente = useMemo(() => {
     const byPoint: Record<"commun" | "ristorante" | "snack_bar", CategoryListItem[]> = {
@@ -248,10 +248,23 @@ export default function FicheForm({
   const ensureSupplier = async (name: string) => {
     const trimmed = name.trim();
     if (!trimmed) return null;
-    const existing = suppliersByName.get(trimmed.toLowerCase());
-    if (existing) return existing;
+    const match = findMatch(trimmed, suppliers, "supplier");
+    if (match?.exact) return match.item;
+    if (match) {
+      const key = `supplier::${normalizeName(trimmed)}`;
+      let choice = catalogChoices.current.get(key);
+      if (!choice) {
+        const useExisting = window.confirm(
+          t(lang, "confirm.ficheSupplierSimilar", { name: trimmed, existing: match.item.name })
+        );
+        choice = useExisting ? match.item : "new";
+        catalogChoices.current.set(key, choice);
+      }
+      if (choice !== "new") return suppliers.find((s) => s.id === choice.id) ?? match.item;
+    }
     const created = await upsertSupplier(trimmed);
     setSuppliers((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+    onCatalogCreated?.({ kind: "supplier", name: created.name });
     return created;
   };
 
@@ -287,9 +300,23 @@ export default function FicheForm({
     const trimmed = name.trim();
     if (!trimmed) return null;
     const items = await loadProducts(supplierId);
-    const existing = items.find((p) => p.name.toLowerCase() === trimmed.toLowerCase());
-    if (existing) return existing;
+    const match = findMatch(trimmed, items, "product");
+    if (match?.exact) return match.item;
+    if (match) {
+      const key = `product::${supplierId}::${normalizeName(trimmed)}`;
+      let choice = catalogChoices.current.get(key);
+      if (!choice) {
+        const useExisting = window.confirm(
+          t(lang, "confirm.ficheProductSimilar", { name: trimmed, existing: match.item.name })
+        );
+        choice = useExisting ? match.item : "new";
+        catalogChoices.current.set(key, choice);
+      }
+      if (choice !== "new") return items.find((p) => p.id === choice.id) ?? match.item;
+    }
     const created = await upsertSupplierProduct(supplierId, trimmed, null, null, null, unitPrice, unit);
+    onCatalogCreated?.({ kind: "product", name: created.name });
+    if (created.unitPrice != null) onCatalogCreated?.({ kind: "price", name: created.name });
     setProductsBySupplier((prev) => ({
       ...prev,
       [supplierId]: [...(prev[supplierId] || []), created].sort((a, b) => a.name.localeCompare(b.name)),
@@ -305,7 +332,19 @@ export default function FicheForm({
   ) => {
     const trimmed = name.trim();
     if (!trimmed) return null;
-    const created = await upsertSupplierProduct(supplierId, trimmed, null, null, null, unitPrice, unit);
+    // L'enregistrement remplace toute la ligne du tarif : on garde le code et le prix
+    // d'origine du produit existant, que la fiche ne modifie pas.
+    const existing = (await loadProducts(supplierId)).find((p) => p.name === trimmed);
+    const created = await upsertSupplierProduct(
+      supplierId,
+      trimmed,
+      existing?.supplierCode ?? null,
+      existing?.sourcePrice ?? null,
+      existing?.sourceUnit ?? null,
+      unitPrice,
+      unit
+    );
+    if (unitPrice != null) onCatalogCreated?.({ kind: "price", name: created.name });
     setProductsBySupplier((prev) => ({
       ...prev,
       [supplierId]: [...(prev[supplierId] || []).filter((p) => p.id !== created.id), created].sort((a, b) =>
@@ -665,7 +704,7 @@ export default function FicheForm({
                   const value = e.currentTarget.value;
                   if (!value.trim()) return;
                   const items = await loadProducts(supplierId);
-                  const match = items.find((p) => p.name.toLowerCase() === value.toLowerCase());
+                  const match = items.find((p) => sameName(value, p.name, "product"));
                   if (match) {
                     const nextIngredients = updateIngredient(fiche.ingredients, idx, {
                       name: match.name,

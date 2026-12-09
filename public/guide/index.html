@@ -85,6 +85,12 @@
     <li><strong>Enregistrer</strong>. Le food cost apparaît dans l'aperçu, à droite.</li>
   </ol>
   <p>Un ingrédient sans produit relié reste sur la fiche, mais sans coût.</p>
+  <p>
+    <strong>Deux chemins possibles.</strong> Pour un tarif entier, passez par <strong>Fournisseurs</strong>
+    (ou l'import CSV). Pour quelques produits, vous pouvez aussi tout faire depuis la fiche : un
+    fournisseur ou un produit tapé pour la première fois est créé dans le tarif (voir
+    <a href="#depuis-la-fiche">Créer depuis la fiche</a>).
+  </p>
 
   <h2 id="fournisseurs">Fournisseurs et produits</h2>
   <p>
@@ -186,10 +192,22 @@ Primeur;Citron jaune;;3,80;kg;3,80;kg</pre>
       le coût de la ligne. Tapez le fournisseur, puis les premières lettres du produit : la liste
       propose ses produits, choisissez « Crème liquide 35 % – bidon 5 L ».</li>
   </ol>
+  <h3 id="depuis-la-fiche">Créer fournisseur et produit depuis la fiche</h3>
   <p>
-    Si vous tapez un prix pour un produit qui n'existe pas encore, l'application le crée dans le
-    tarif de ce fournisseur.
+    Sur la deuxième ligne d'un ingrédient, un fournisseur ou un produit qui n'existe pas encore est
+    créé quand vous quittez le champ, et le prix tapé est enregistré dans le tarif. Un message le
+    confirme sous les boutons du haut ; le fournisseur apparaît ensuite dans <strong>Fournisseurs</strong>.
   </p>
+  <ul>
+    <li>Choisissez de préférence dans la liste qui s'ouvre quand vous tapez : c'est la meilleure
+      protection contre les doublons.</li>
+    <li>Un nom identique à un existant, aux majuscules, accents, points et forme juridique près
+      (« AEM », « A.E.M. », « AEM srl »), est reconnu : l'existant est utilisé.</li>
+    <li>Un nom seulement proche (« Metro » et « Metro Cash &amp; Carry ») déclenche une question :
+      utiliser l'existant (OK) ou en créer un nouveau (Annuler).</li>
+    <li>Modifier un prix depuis la fiche modifie le tarif du fournisseur, donc toutes les fiches qui
+      utilisent ce produit.</li>
+  </ul>
   <p>
     <strong>Sous-recettes</strong> (fonds, sauces, pâtes de base). Le bouton <strong>Utiliser une
     sous-recette</strong> remplace le produit par une autre fiche ; son coût vient de cette fiche.
