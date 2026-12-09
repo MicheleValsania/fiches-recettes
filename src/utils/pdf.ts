@@ -1,6 +1,8 @@
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 
+import { choosePageBreaks } from "./pageBreaks";
+
 type SupplierOrderPdfLabels = {
   title: string;
   code: string;
@@ -14,61 +16,123 @@ type SupplierOrderPdfRow = {
   name: string;
 };
 
+// La fiche se dessine sur une feuille A4 de 210 mm (classe .sheet, 14 mm de marge intérieure).
+// On la capture toujours à cette largeur, hors de l'écran : le PDF a la même échelle que
+// l'impression, quelle que soit la taille de la fenêtre ou la « vue compacte ».
+const A4_WIDTH_MM = 210;
+const A4_HEIGHT_MM = 297;
+const SHEET_PADDING_MM = 14;
+const CAPTURE_SCALE = 3;
+// Éléments qu'une fin de page ne doit pas couper.
+const UNBREAKABLE = "tr, li, p, h1, h2, h3, dt, dd, .foodcost, .preview-header, summary";
+// Une fin de page juste après un titre le laisserait seul en bas de page.
+const HEADINGS = "h1, h2, h3, .preview-section";
+
+/** Copie de la fiche, posée hors écran sur une feuille A4 à sa vraie largeur. */
+function mountA4Copy(element: HTMLElement) {
+  const host = document.createElement("div");
+  host.style.position = "fixed";
+  host.style.left = "-100000px";
+  host.style.top = "0";
+  host.style.width = `${A4_WIDTH_MM}mm`;
+  host.style.background = "#ffffff";
+
+  const source = element.classList.contains("sheet") ? element : element.querySelector<HTMLElement>(".sheet") ?? element;
+  const sheet = source.cloneNode(true) as HTMLElement;
+  sheet.style.width = `${A4_WIDTH_MM}mm`;
+  sheet.style.minHeight = "0";
+  sheet.style.margin = "0";
+  sheet.style.border = "none";
+  sheet.style.boxShadow = "none";
+
+  // html2canvas dessine mal <details> : on garde ce que l'écran montre (le résumé, et le
+  // contenu seulement si le bloc est ouvert), en simples blocs.
+  for (const details of Array.from(sheet.querySelectorAll("details"))) {
+    const block = document.createElement("div");
+    block.className = details.className;
+    for (const child of Array.from(details.childNodes)) {
+      if (child instanceof HTMLElement && child.tagName === "SUMMARY") {
+        const summary = document.createElement("div");
+        summary.className = `${child.className} pdf-summary`.trim();
+        summary.innerHTML = child.innerHTML;
+        block.appendChild(summary);
+      } else if (details.open) {
+        block.appendChild(child.cloneNode(true));
+      }
+    }
+    details.replaceWith(block);
+  }
+  for (const hidden of Array.from(sheet.querySelectorAll(".no-print"))) hidden.remove();
+
+  host.appendChild(sheet);
+  document.body.appendChild(host);
+  return { host, sheet };
+}
+
+/** Positions (en px CSS depuis le haut de la feuille) où une page peut se terminer. */
+function breakCandidates(sheet: HTMLElement): { candidates: number[]; blocks: Array<[number, number]> } {
+  const top = sheet.getBoundingClientRect().top;
+  const blocks = Array.from(sheet.querySelectorAll<HTMLElement>(UNBREAKABLE)).map((el) => {
+    const r = el.getBoundingClientRect();
+    return [r.top - top, r.bottom - top] as [number, number];
+  });
+  const headingBottoms = new Set(
+    Array.from(sheet.querySelectorAll<HTMLElement>(HEADINGS)).map((el) => Math.round(el.getBoundingClientRect().bottom - top))
+  );
+  const candidates = Array.from(sheet.querySelectorAll<HTMLElement>("*"))
+    .map((el) => el.getBoundingClientRect().bottom - top)
+    .filter((y) => !headingBottoms.has(Math.round(y)));
+  return { candidates: [...new Set(candidates)].sort((a, b) => a - b), blocks };
+}
+
 export async function renderElementToA4PdfBlob(element: HTMLElement): Promise<Blob> {
-  const root = document.documentElement;
-  const prevPdfScale = root.style.getPropertyValue("--pdf-ui-scale");
-  root.style.setProperty("--pdf-ui-scale", "0.75");
-  root.classList.add("pdf-exporting");
+  const { host, sheet } = mountA4Copy(element);
   try {
-    const canvas = await html2canvas(element, {
-      scale: 3,
+    await document.fonts?.ready;
+    const pxPerMm = sheet.getBoundingClientRect().width / A4_WIDTH_MM;
+    // Hauteur utile : la feuille porte déjà la marge du haut sur la première page ;
+    // les suivantes reçoivent la même marge en haut et en bas.
+    const firstPagePx = (A4_HEIGHT_MM - SHEET_PADDING_MM) * pxPerMm;
+    const nextPagePx = (A4_HEIGHT_MM - 2 * SHEET_PADDING_MM) * pxPerMm;
+    const totalPx = sheet.getBoundingClientRect().height;
+    const { candidates, blocks } = breakCandidates(sheet);
+    const breaks = choosePageBreaks(totalPx, firstPagePx, nextPagePx, candidates, blocks);
+
+    const canvas = await html2canvas(sheet, {
+      scale: CAPTURE_SCALE,
       useCORS: true,
       backgroundColor: "#ffffff",
     });
+    const ratio = canvas.height / totalPx; // px du canvas par px CSS
 
     const pdf = new jsPDF("p", "mm", "a4");
-    const pageWidth = 210;
-    const pageHeight = 297;
-    const margin = 10;
-    const contentWidth = pageWidth - margin * 2;
-    const contentHeight = pageHeight - margin * 2;
-    const pageSourceHeight = (contentHeight * canvas.width) / contentWidth;
-    let sourceY = 0;
-    let isFirstPage = true;
-    while (sourceY < canvas.height) {
-      const remaining = canvas.height - sourceY;
-      const sourceHeight = Math.min(pageSourceHeight, remaining);
-      const renderHeight = (sourceHeight * contentWidth) / canvas.width;
-      const sliceCanvas = document.createElement("canvas");
-      sliceCanvas.width = canvas.width;
-      sliceCanvas.height = Math.ceil(sourceHeight);
-      const ctx = sliceCanvas.getContext("2d");
+    const edges = [0, ...breaks, totalPx];
+    for (let i = 0; i < edges.length - 1; i += 1) {
+      const fromPx = Math.round(edges[i] * ratio);
+      const toPx = Math.min(canvas.height, Math.round(edges[i + 1] * ratio));
+      if (toPx <= fromPx) continue;
+      const slice = document.createElement("canvas");
+      slice.width = canvas.width;
+      slice.height = toPx - fromPx;
+      const ctx = slice.getContext("2d");
       if (!ctx) throw new Error("Cannot create PDF canvas context");
-      ctx.drawImage(
-        canvas,
+      ctx.drawImage(canvas, 0, fromPx, canvas.width, slice.height, 0, 0, canvas.width, slice.height);
+      if (i > 0) pdf.addPage();
+      const topMm = i === 0 ? 0 : SHEET_PADDING_MM;
+      pdf.addImage(
+        slice.toDataURL("image/png"),
+        "PNG",
         0,
-        sourceY,
-        canvas.width,
-        sourceHeight,
-        0,
-        0,
-        canvas.width,
-        sourceHeight
+        topMm,
+        A4_WIDTH_MM,
+        (slice.height * A4_WIDTH_MM) / canvas.width,
+        undefined,
+        "FAST"
       );
-      const sliceData = sliceCanvas.toDataURL("image/png");
-
-      if (!isFirstPage) pdf.addPage();
-      pdf.addImage(sliceData, "PNG", margin, margin, contentWidth, renderHeight, undefined, "FAST");
-
-      sourceY += sourceHeight;
-      isFirstPage = false;
     }
-
     return pdf.output("blob") as Blob;
   } finally {
-    root.classList.remove("pdf-exporting");
-    if (prevPdfScale) root.style.setProperty("--pdf-ui-scale", prevPdfScale);
-    else root.style.removeProperty("--pdf-ui-scale");
+    host.remove();
   }
 }
 
