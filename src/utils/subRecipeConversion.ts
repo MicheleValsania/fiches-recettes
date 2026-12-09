@@ -18,7 +18,7 @@ export type ConversionStatus =
   | { code: "noFiche" }
   | { code: "severalFiches"; count: number }
   | { code: "subRecipe"; error: NonNullable<SubRecipeCost["error"]> }
-  | { code: "incomplete" }
+  | { code: "incomplete"; missing: string[] }
   | { code: "unitMismatch"; qty: string; costUnit: string | null };
 
 export type ConversionItem = {
@@ -137,7 +137,7 @@ export async function planSubRecipeConversion(
       if (!cost || cost.error) {
         items.push({ ...item, status: { code: "subRecipe", error: cost?.error ?? "missing" } });
       } else if (!cost.complete) {
-        items.push({ ...item, status: { code: "incomplete" } });
+        items.push({ ...item, status: { code: "incomplete", missing: cost.missing ?? [] } });
       } else if (after == null || ingredientCostIssue(priced)) {
         items.push({ ...item, status: { code: "unitMismatch", qty: line.qty ?? "", costUnit: cost.unit } });
       } else {

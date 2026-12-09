@@ -24,7 +24,7 @@ const euros = (value) => (value == null ? "?" : `${value.toFixed(2).replace(".",
 const REASONS = {
   noFiche: () => "aucune fiche de ce nom",
   severalFiches: (s) => `${s.count} fiches portent ce nom`,
-  incomplete: () => "le coût de la fiche est incomplet (ingrédients sans prix)",
+  incomplete: (s) => `coût de la fiche incomplet, sans prix : ${s.missing.join(", ") || "?"}`,
   unitMismatch: (s) =>
     s.costUnit === "pc"
       ? `la fiche donne un coût par portion, la ligne est en « ${s.qty} » : indiquer le rendement dans la fiche (ex. 1,2 kg)`
