@@ -20,6 +20,8 @@ import OnboardingHub, {
 import { getInitialLang, LANG_STORAGE_KEY, localeByLang, t, type Lang } from "./i18n";
 import { ProductsPage, type ProductIndexItem } from "./components/ProductsPage";
 import { SuppliersPage } from "./components/SuppliersPage";
+import { LibraryPage } from "./components/LibraryPage";
+import type { LibrarySort } from "./utils/library";
 import { downloadBlob, downloadJson, readJsonFile, safeFilename } from "./utils/exporters";
 import { buildExportEnvelopeV11 } from "./utils/exportV11";
 import { exportElementToA4Pdf, exportSupplierOrderListPdf, renderElementToA4PdfBlob } from "./utils/pdf";
@@ -72,7 +74,6 @@ import {
 
 const UI_SCALE_STORAGE_KEY = "fiches-recettes:compact-view";
 
-type LibrarySort = "updated" | "alphabetical" | "publication";
 type EditorNavContext = {
   source: "library";
   ids: string[];
@@ -1575,49 +1576,6 @@ export default function App() {
     }
   }
 
-  const filteredLibrary = useMemo(() => {
-    const titleQuery = libraryQuery.trim().toLowerCase();
-    const categoryQuery = libraryCategoryQuery.trim().toLowerCase();
-    if (!titleQuery && !categoryQuery) return library;
-    return library.filter((item) => {
-      const titleMatch = !titleQuery || item.title?.toLowerCase().includes(titleQuery);
-      const categoryMatch = !categoryQuery || item.category?.toLowerCase().includes(categoryQuery);
-      return titleMatch && categoryMatch;
-    });
-  }, [library, libraryQuery, libraryCategoryQuery]);
-
-  const orderedLibrary = useMemo(() => {
-    const items = [...filteredLibrary];
-    if (librarySort === "alphabetical") {
-      items.sort((a, b) => (a.title || "").localeCompare(b.title || ""));
-      return items;
-    }
-    if (librarySort === "publication") {
-      items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      return items;
-    }
-    items.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-    return items;
-  }, [filteredLibrary, librarySort]);
-
-  const libraryTitleOptions = useMemo(() => {
-    const titles = new Set<string>();
-    for (const item of library) {
-      const title = item.title?.trim();
-      if (title) titles.add(title);
-    }
-    return Array.from(titles).sort((a, b) => a.localeCompare(b));
-  }, [library]);
-
-  const libraryCategoryOptions = useMemo(() => {
-    const categories = new Set<string>();
-    for (const item of library) {
-      const category = item.category?.trim();
-      if (category) categories.add(category);
-    }
-    return Array.from(categories).sort((a, b) => a.localeCompare(b));
-  }, [library]);
-
   const filteredSupplierProducts = useMemo(() => {
     const q = supplierProductQuery.trim().toLowerCase();
     if (!q) return supplierProducts;
@@ -1914,122 +1872,31 @@ export default function App() {
             </section>
           </>
         ) : view === "library" ? (
-          <section className="library">
-            <div className="library-header">
-              <div>
-                <h2 className="section-title">
-                  {t(lang, libraryArchived ? "app.sectionArchivesTitle" : "app.sectionLibraryTitle")}
-                </h2>
-                <p className="muted">{t(lang, libraryArchived ? "app.sectionArchivesDesc" : "app.sectionLibraryDesc")}</p>
-              </div>
-              <div className="library-actions">
-                <input
-                  className="input"
-                  placeholder={t(lang, "app.searchTitle")}
-                  list="library-titles"
-                  value={libraryQuery}
-                  ref={librarySearchRef}
-                  onChange={(e) => setLibraryQuery(e.target.value)}
-                />
-                <datalist id="library-titles">
-                  {libraryTitleOptions.map((title) => (
-                    <option key={title} value={title} />
-                  ))}
-                </datalist>
-                <input
-                  className="input"
-                  placeholder={t(lang, "app.searchCategory")}
-                  list="library-categories"
-                  value={libraryCategoryQuery}
-                  onChange={(e) => setLibraryCategoryQuery(e.target.value)}
-                />
-                <select
-                  className="input"
-                  value={librarySort}
-                  onChange={(e) => setLibrarySort(e.target.value as LibrarySort)}
-                >
-                  <option value="updated">{t(lang, "app.sort.updated")}</option>
-                  <option value="alphabetical">{t(lang, "app.sort.alphabetical")}</option>
-                  <option value="publication">{t(lang, "app.sort.publication")}</option>
-                </select>
-                <datalist id="library-categories">
-                  {libraryCategoryOptions.map((category) => (
-                    <option key={category} value={category} />
-                  ))}
-                </datalist>
-                <button
-                  className={`btn btn-outline ${libraryArchived ? "compact-toggle--active" : ""}`}
-                  onClick={onToggleLibraryArchives}
-                  disabled={dbBusy}
-                  aria-pressed={libraryArchived}
-                >
-                  {t(lang, libraryArchived ? "app.showActive" : "app.showArchives")}
-                </button>
-                <button className="btn btn-outline" onClick={onExportAllFiches} disabled={dbBusy}>
-                  {t(lang, "app.exportAllJson")}
-                </button>
-                <button className="btn btn-outline" onClick={onExportAllFichesPdfZip} disabled={dbBusy}>
-                  {t(lang, "app.exportAllPdfZip")}
-                </button>
-                <button
-                  className="btn btn-outline"
-                  onClick={async () => {
-                    await syncFicheFromSuppliers();
-                    setView("editor");
-                  }}
-                  disabled={importBusy}
-                >
-                  {t(lang, "app.backToEditor")}
-                </button>
-              </div>
-            </div>
-
-            <div className="library-list library-list--index">
-              {orderedLibrary.length === 0 ? (
-                <div className="library-empty">
-                  {t(lang, libraryArchived ? "app.noArchives" : "app.noFiches")}
-                </div>
-              ) : (
-                orderedLibrary.map((item, idx) => (
-                  <div key={item.id} className="library-index-row">
-                    <button
-                      className="library-index-title"
-                      onClick={() => onSelectFromLibraryOrdered(item, orderedLibrary, idx)}
-                      disabled={dbBusy}
-                    >
-                      <div className="library-title">{item.title || t(lang, "app.untitled")}</div>
-                      <div className="library-meta">
-                        {item.category?.trim() ? `${item.category} | ` : ""}
-                        {t(lang, "app.updatedAt", { value: new Date(item.updatedAt).toLocaleString(locale) })}
-                      </div>
-                    </button>
-                    <button
-                      className="btn btn-ghost btn-compact library-archive"
-                      onClick={() => onArchiveFromLibrary(item, !libraryArchived)}
-                      disabled={dbBusy}
-                      title={t(lang, libraryArchived ? "app.restoreHint" : "app.archiveHint")}
-                    >
-                      {t(lang, libraryArchived ? "app.restore" : "app.archive")}
-                    </button>
-                    <button
-                      className="icon-button icon-button--ghost library-delete"
-                      onClick={() => onDeleteFromLibrary(item)}
-                      disabled={dbBusy}
-                      aria-label={t(lang, "app.deleteFicheAria")}
-                      data-tooltip={t(lang, "app.delete")}
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path
-                          d="M9 3h6l1 2h4v2H4V5h4l1-2zm1 6h2v9h-2V9zm4 0h2v9h-2V9zM6 7h12l-1 14H7L6 7z"
-                          fill="currentColor"
-                        />
-                      </svg>
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
+          <LibraryPage
+            lang={lang}
+            locale={locale}
+            items={library}
+            archived={libraryArchived}
+            query={libraryQuery}
+            onQueryChange={setLibraryQuery}
+            categoryQuery={libraryCategoryQuery}
+            onCategoryQueryChange={setLibraryCategoryQuery}
+            sort={librarySort}
+            onSortChange={setLibrarySort}
+            searchRef={librarySearchRef}
+            busy={dbBusy}
+            importBusy={importBusy}
+            onToggleArchives={onToggleLibraryArchives}
+            onExportAllJson={onExportAllFiches}
+            onExportAllPdfZip={onExportAllFichesPdfZip}
+            onBack={async () => {
+              await syncFicheFromSuppliers();
+              setView("editor");
+            }}
+            onOpen={onSelectFromLibraryOrdered}
+            onArchive={onArchiveFromLibrary}
+            onDelete={onDeleteFromLibrary}
+          />
         ) : view === "suppliers" ? (
           <SuppliersPage
             lang={lang}
