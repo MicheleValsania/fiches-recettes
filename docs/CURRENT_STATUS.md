@@ -1,147 +1,168 @@
 # Stato attuale di Fiches Recettes
 
-Ultimo aggiornamento: 7 ottobre 2026  
-Branch di riferimento: `main`  
+Ultimo aggiornamento: 9 dicembre 2026  
+Branch di riferimento: `main`
 
-Questo documento e la fotografia operativa del progetto. Descrive cio che e realmente disponibile oggi, come sono protetti i dati esistenti e quali parti restano da sviluppare. Non sostituisce il runbook tecnico o i contratti di integrazione.
+Questo documento è la fotografia operativa del progetto. Descrive ciò che è realmente disponibile oggi, come sono protetti i dati e quali parti restano da sviluppare. Non sostituisce il runbook tecnico o i contratti di integrazione.
 
 ## Sintesi
 
-Fiches Recettes e attualmente un'applicazione web multi-tenant in produzione. Permette di creare e gestire fiches tecniche, categorie, fornitori, prodotti e food cost, mantenendo separati i dati di ogni organizzazione.
+Fiches Recettes è un’applicazione web **multi-tenant in produzione**. Permette di creare e gestire fiches tecniche, categorie, fornitori, prodotti e food cost, con dati isolati per organizzazione.
 
-La migrazione multi-tenant ha conservato le fiches storiche del campeggio nella sua organizzazione dedicata. Le nuove registrazioni creano invece una nuova organizzazione isolata e non danno accesso ai dati storici.
+Supporta account personali, **cambio password dall’app**, **inviti nominativi monouso** (7 giorni) con gestione ruoli in interfaccia, archivio fiches, merge duplicati, import CSV listini, sotto-ricette, rese, ingredienti « non chiffrés », export PDF/JSON e integrazione server-to-server con CookOps.
 
-Frontend pubblico: <https://fiches-recettes.netlify.app>  
-Frontend: Netlify  
-Backend e PostgreSQL: Railway
+La migrazione multi-tenant ha conservato le fiches storiche del campeggio nella sua organizzazione dedicata. Le nuove registrazioni e gli inviti creano o aggiungono account isolati, senza accesso ai dati delle altre organizzazioni.
+
+- Frontend pubblico: <https://fiches-recettes.netlify.app>
+- Frontend: Netlify  
+- Backend e PostgreSQL: Railway  
 
 ## Funzioni operative
 
-- Landing page pubblica con accesso, iscrizione su invito e accesso storico ChefSide.
-- Account personali con password derivata tramite `scrypt` e sessione firmata temporanea.
-- Creazione di una nuova organizzazione isolata al momento dell'iscrizione.
-- Editor delle fiches con ingredienti, procedimento, categorie, conservazione e informazioni HACCP.
-- Libreria delle fiches con ricerca, modifica, duplicazione, eliminazione ed export.
-- Anteprima A4, stampa, export PDF e import/export JSON. Una fiche JSON importata viene creata come nuova copia nel tenant corrente, senza conservare gli ID interni di fornitori e prodotti del tenant di origine.
-- Gestione di fornitori, cataloghi prodotto, codici fornitore, unita di misura e prezzi.
-- Collegamento degli ingredienti ai prodotti fornitore e calcolo del food cost, con indicazione discreta dei costi parziali.
-- Importazione CSV dei listini con aggiornamento non distruttivo.
-- Tutorial guidato al primo accesso personale, checklist persistente e centro assistenza trilingue.
-- Integrazione server-to-server con CookOps tramite token di servizio separato.
+- Landing con accesso, iscrizione (codice invito globale per **nuova** organizzazione) e accesso storico ChefSide (disattivato in produzione, riattivabile).
+- Account personali: password con `scrypt`, sessione firmata temporanea (8 ore di default, `AUTH_TOKEN_TTL_SECONDS`).
+- **Cambio password** dall’account (`POST /api/account/password`) con verifica della password attuale.
+- **Membri e inviti** (owner/admin):
+  - invito per email + ruolo (`admin` | `editor` | `viewer`);
+  - token monouso, TTL **7 giorni**, solo hash SHA-256 in database;
+  - link mostrato **una sola volta** all’atto della creazione (da inviare a mano: email, SMS, WhatsApp);
+  - accettazione pubblica (`GET/POST /api/invites/:token`) senza sessione previa;
+  - revoca invito, cambio ruolo, rimozione membro (con regole owner-only sugli admin);
+  - un account apre **una sola** organizzazione.
+- Editor fiches: ingredienti, procedimento, categorie, conservazione, HACCP, sotto-ricette, rese, `notCosted`.
+- Libreria con ricerca, tri, modifica, **archivio/ripristino**, export (la copia di una fiche passa da export/import JSON).
+- Fiches archiviate: fuori dalla libreria e dall'export verso CookOps, ma ancora leggibili come sotto-ricette (il costo dei piatti che le usano resta calcolato).
+- Anteprima A4, stampa, PDF a scala stabile, import/export JSON (copia nel tenant corrente).
+- Fornitori, cataloghi prodotto, codici, unità, prezzi, storico prezzi e alert variazioni.
+- Import CSV listini non distruttivo; merge/deduplica anagrafiche.
+- Food cost con conversioni unità, parsing quantità robusto, margine / food cost % se prezzo vendita presente.
+- Onboarding guidato, checklist persistente, assistenza trilingue.
+- Integrazione CookOps tramite `FICHES_SERVICE_TOKEN` (separato dalle sessioni utente).
 
 ## Organizzazioni e dati
 
-La produzione contiene l'organizzazione storica del campeggio e organizzazioni di prova separate. I conteggi e gli identificativi operativi non vengono pubblicati in questo repository. Prima di migrazioni o eliminazioni devono essere controllati direttamente sul database e confrontati con un backup recente.
+La produzione contiene l’organizzazione storica del campeggio e organizzazioni di prova. Conteggi e identificativi operativi non sono pubblicati nel repository. Prima di migrazioni o eliminazioni verificare il database e un backup recente.
 
-## Modalita di accesso
+## Modalità di accesso
 
 ### Account personale
 
-L'utente accede con identificativo e password. Il token di sessione contiene utente, tenant e ruolo, scade dopo il periodo configurato ed e conservato dal browser in `sessionStorage`.
+Accesso con email e password. Il token di sessione contiene utente, tenant e ruolo; scadenza configurabile; conservazione in `sessionStorage`.
 
-### Nuova organizzazione
+### Nuova organizzazione (portale)
 
-Quando le iscrizioni sono abilitate, il codice d'invito permette di creare un tenant nuovo con:
+Se `REGISTRATION_ENABLED=true`, il **codice d’invito globale** crea un tenant nuovo con account `owner`, membership, categorie iniziali e dati di esempio. Non dà accesso alle altre organizzazioni.
 
-- un account `owner`;
-- la relativa membership;
-- 20 categorie iniziali;
-- nessun accesso alle fiches delle altre organizzazioni.
+> Il codice globale serve solo a **aprire un nuovo stabilimento**. Per aggiungere persone a un tenant esistente si usano gli **inviti nominativi** (sotto).
 
-Il codice attuale e un segreto globale e riutilizzabile. Non e ancora un invito nominativo o monouso.
+### Inviti nominativi (tenant esistente)
+
+- Solo **owner** e **admin**.
+- Solo owner può concedere o gestire il ruolo **admin**.
+- Ruoli invitabili: admin, editor, viewer (non si invita un secondo owner).
+- Email già registrata → rifiuto (`account_exists`): un conto = un’organizzazione.
+- Nuovo invito alla stessa email revoca quello precedente ancora valido.
+- Stati: valid, used, expired, revoked, invalid.
 
 ### Accesso storico ChefSide
 
-La modalita storica con password applicativa apre esclusivamente il tenant configurato tramite `DEFAULT_TENANT_*`. E mantenuta per consentire al campeggio di continuare a lavorare senza modificare o spostare le fiches esistenti.
+Password applicativa (`LEGACY_LOGIN_ENABLED`) che apre solo il tenant `DEFAULT_TENANT_*`. **Disattivato in produzione** dopo la verifica degli account personali del campeggio (owner, editor, viewer). Riattivabile con `LEGACY_LOGIN_ENABLED=true` senza toccare i dati.
+
+## Ruoli
+
+| Ruolo | Capacità |
+|--------|---------|
+| **owner** | Tutto + gestione admin e membri |
+| **admin** | Come editor + impostazioni e membri (non promuove admin) |
+| **editor** | Crea/modifica fiches, fornitori, prezzi |
+| **viewer** | Sola lettura / stampa (API: no write) |
 
 ## Architettura e isolamento
 
-- Il frontend e sviluppato in React, Vite e TypeScript.
-- Il backend e un servizio Node.js/Express.
-- I dati sono memorizzati in PostgreSQL su Railway.
-- Fiches, categorie, fornitori e prodotti fornitore possiedono un `tenant_id`.
-- Il tenant viene ricavato dalla sessione firmata o dal token di servizio, mai da un parametro scelto dal browser.
-- Letture e scritture applicative sono filtrate per tenant.
-- La migrazione dei dati storici e transazionale, quindi non puo assegnare solo una parte dei dati in caso di errore.
-- CookOps usa `FICHES_SERVICE_TOKEN`; gli utenti umani non condividono questo segreto.
+- Frontend: React, Vite, TypeScript (pagine estratte: libreria, fornitori, scheda fornitore, prodotti, impostazioni, membri; calcolo prezzi in `useFicheCosting`).
+- Backend: Node.js / Express; moduli per prices, categories, merge, members/invites, archive, ecc.
+- PostgreSQL su Railway; `tenant_id` su fiches, categorie, fornitori, prodotti, inviti.
+- Tenant ricavato solo da sessione firmata o service token, mai da parametro browser.
+- Test di isolamento multi-tenant (CRUD + inviti cross-tenant).
 
 ## Sicurezza attuale
 
-- In produzione il server rifiuta di avviarsi se mancano i segreti obbligatori.
-- Lo sviluppo senza autenticazione richiede l'opzione esplicita `AUTH_DISABLED=true`.
-- Le password personali non sono conservate in chiaro.
-- La password storica non viene inclusa nel bundle frontend e non viene salvata dal browser.
-- Le sessioni personali vengono revocate immediatamente se l'utente e disattivato o perde la membership nel tenant.
-- L'accesso storico puo essere disattivato separatamente tramite `LEGACY_LOGIN_ENABLED`.
-- Il reset del database non e registrato normalmente; richiede l'abilitazione esplicita e un secondo token.
-- CORS limita le origini frontend autorizzate.
-- Il login e protetto da rate limiting in memoria, adeguato all'attuale singola istanza Railway.
-
-Il rate limiting dovra essere trasferito a uno storage condiviso, come Redis, prima di usare piu istanze backend.
+- Avvio in produzione rifiutato senza segreti obbligatori.
+- `AUTH_DISABLED=true` solo per sviluppo esplicito.
+- Password personali non in chiaro; legacy non nel bundle frontend.
+- Sessioni invalidate al passo successivo se membership rimossa o utente disattivato.
+- Token invito: solo hash in DB; rate limit su accept e su cambio password.
+- CORS a origini configurate; reset DB solo con flag + token dedicati.
+- Rate limiting in memoria (adeguato a istanza singola Railway).
+- Connessioni Postgres chiuse lato server (riavvio, manutenzione Railway) gestite dal pool: l'API non si ferma e riapre una connessione alla richiesta successiva (test `resilience`).
 
 ## Backup e verifiche
-
-I backup Railway vengono salvati localmente in `backups/` e non sono versionati. Il nome e la data dell'ultimo file devono essere verificati sul computer operativo prima di ogni intervento sui dati.
-
-Comandi principali:
 
 ```powershell
 npm run backup:railway
 npm run db:counts
 npm run test:server
-npm run test:integration # richiede TEST_DATABASE_URL locale
+npm run test:unit
+npm run test:integration   # richiede TEST_DATABASE_URL
+npm run test:e2e           # Playwright + DB dedicato
 npm run lint
 npm run build
 ```
 
-## Membri di un'organizzazione esistente
+Manutenzione dati (anteprima di default, scrittura solo con `-- --apply`, backup prima):
 
-L'iscrizione dal portale crea sempre una nuova organizzazione. Per aggiungere una persona a un'organizzazione già esistente (per default quella del campeggio), dalla cartella del progetto, con `.env.railway` compilato:
+```powershell
+npm run fiches:relier        # collega gli ingredienti ai prodotti del catalogo per nome
+npm run fiches:sous-fiches   # sostituisce le preparazioni « Interne » con la loro fiche (sotto-ricetta)
+```
+
+Aggiunta membro via CLI (alternativa agli inviti UI), se necessario:
 
 ```powershell
 npm run membres:ajouter -- --email second@exemple.fr --nom "Prénom Nom" --role editor
-```
-
-- Ruoli: `owner`, `admin`, `editor` (lettura e scrittura), `viewer` (sola lettura).
-- `--organisation <id>` per un'altra organizzazione.
-- La password provvisoria viene mostrata una sola volta; oggi non si può cambiare dall'app.
-- Un'e-mail già usata viene rifiutata: il login apre una sola organizzazione per account.
-
-Password dimenticata (nessun recupero via e-mail per ora):
-
-```powershell
 npm run membres:reinitialiser -- --email chef@exemple.fr
 ```
 
-Genera una nuova password provvisoria, mostrata una sola volta; la vecchia smette di funzionare. Una sessione già aperta resta valida fino alla scadenza (8 h al massimo).
+## Stato dei test (ordine di grandezza)
 
-Stato dell'ultima verifica completa:
-
-- 12 test server superati.
-- Test d'integrazione PostgreSQL superato con due tenant e route reali per fiches, fornitori, prodotti e categorie.
-- La regressione sulle rinomine verifica che le fiches non collegate non vengano modificate per semplici corrispondenze testuali.
-- ESLint senza errori o warning.
-- Build TypeScript/Vite completata.
-- Rimane soltanto l'avviso Vite sulla dimensione del bundle, non bloccante.
+- Test server e unit su auth, password, prices, categories, quantity/costing, CSV, library, ecc.
+- Integration: tenantIsolation, prices, catalogLinks, members, **memberInvites**, exampleData, categories, merge, password, relink, archive, resilience.
+- E2E Playwright: bibliothèque, fournisseurs, fiche fournisseur, produits, food-cost, enregistrement automatique, import CSV/JSON, non-chiffré, archives, membres, compte, paramètres, premier accès, doublons.
+- CI GitHub Actions: lint, test:server, test:unit, compilazione script (`tsconfig.scripts.json`), test:integration, build, **test:e2e** (Chromium, rapporto allegato in caso di errore).
 
 ## Limiti noti e prossimi sviluppi
 
-- Inviti nominativi, monouso e con scadenza per aggiungere utenti a un tenant esistente.
-- Pannello di amministrazione per membri, ruoli e organizzazione.
-- Migrazione degli utenti del campeggio dall'accesso storico ad account personali.
-- Recupero password e verifica dell'indirizzo email.
-- Registro di audit per operazioni sensibili.
-- Rate limiting condiviso prima della scalabilita orizzontale.
-- Separazione del bundle frontend per ridurre il caricamento iniziale.
-- Strategia definitiva per foto e documenti su object storage.
-- Funzioni commerciali SaaS, fatturazione e gestione abbonamenti.
-- Ulteriore sviluppo del supporto operativo e dell'assistente AI.
+**Ancora aperti (priorità pre-self-serve):**
+
+- Recupero password **self-service** (email / link) se l’utente ha dimenticato la password attuale. Oggi ogni password dimenticata si gestisce a mano con `membres:reinitialiser`: è il principale collo di bottiglia per il self-serve.
+- Invio automatico dell’email di invito (oggi il link si copia a mano).
+- Registro di audit per operazioni sensibili (revoca membri, delete, ecc.).
+- Rate limiting su store condiviso (Redis) prima di più istanze backend.
+- Migrazioni DB versionate (oggi schema a avvio con `CREATE/ALTER IF NOT EXISTS`).
+
+**Limiti noti dell'integrazione CookOps:**
+
+- Dopo la fusione di due prodotti doppi in Fiches, i collegamenti creati in CookOps verso il prodotto eliminato vanno rifatti lato CookOps.
+
+**Miglioramenti prodotto / engineering:**
+
+- Code-split / riduzione bundle iniziale.
+- Pannello membri già in Settings; eventuali rifiniture UX.
+- Strategia object storage per foto/documenti.
+- Fatturazione abbonamenti SaaS.
+- MCP remoto (vedi specifica MCP v1.2) come canale opzionale BYO AI — non bloccante per il lancio.
 
 ## Documentazione collegata
 
-- [`00_PRODUCT_SCOPE.md`](00_PRODUCT_SCOPE.md): perimetro funzionale del prodotto.
-- [`01_OPERATIONS_RUNBOOK.md`](01_OPERATIONS_RUNBOOK.md): procedure operative e manutenzione.
-- [`02_DATA_MODEL_AND_CONTRACTS.md`](02_DATA_MODEL_AND_CONTRACTS.md): modello dati e semantica dei campi.
-- [`03_ROADMAP.md`](03_ROADMAP.md): roadmap storica, da riallineare allo stato multi-tenant.
-- [`COOKOPS_INTEGRATION_CONTRACT.md`](COOKOPS_INTEGRATION_CONTRACT.md): contratto di integrazione con CookOps.
+- [`00_PRODUCT_SCOPE.md`](00_PRODUCT_SCOPE.md) — perimetro funzionale  
+- [`01_OPERATIONS_RUNBOOK.md`](01_OPERATIONS_RUNBOOK.md) — operazioni  
+- [`02_DATA_MODEL_AND_CONTRACTS.md`](02_DATA_MODEL_AND_CONTRACTS.md) — modello dati  
+- [`03_ROADMAP.md`](03_ROADMAP.md) — da riallineare periodicamente a questo stato  
+- [`COOKOPS_INTEGRATION_CONTRACT.md`](COOKOPS_INTEGRATION_CONTRACT.md) — integrazione CookOps  
+- Specifica MCP v1.2 (documento operativo separato) — canale assistente IA  
 
+## Allineamento commerciale (15 €/mese)
+
+Pronto per **vendita assistita / early adopter** con onboarding guidato.  
+Per **self-serve aperto** restano soprattutto: reset password via email (oggi manuale, vedi sopra) e (opzionale) invio email degli inviti.  
+Il codice d’invito globale per *nuove* organizzazioni può restare in fase pilota; gli inviti nominativi coprono l’aggiunta di membri al tenant.
