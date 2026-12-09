@@ -22,6 +22,8 @@ export type FicheListItem = {
   category?: string;
   createdAt: string;
   updatedAt: string;
+  /** Date d'archivage ; absente ou null pour une fiche active. */
+  archivedAt?: string | null;
 };
 
 export type CategoryListItem = {
@@ -33,8 +35,9 @@ export type CategoryListItem = {
   sortOrder: number;
 };
 
-export async function listFichesFromDb(): Promise<FicheListItem[]> {
-  const res = await apiFetch(`${API_BASE}/fiches`);
+/** Par défaut les fiches actives ; "only" pour les archives, "include" pour tout. */
+export async function listFichesFromDb(archived?: "only" | "include"): Promise<FicheListItem[]> {
+  const res = await apiFetch(`${API_BASE}/fiches${archived ? `?archived=${archived}` : ""}`);
   if (!res.ok) throw new Error("Errore lista fiches");
   return res.json();
 }
@@ -81,6 +84,13 @@ async function sendJson<T>(path: string, method: string, body?: unknown): Promis
   if (!res.ok) throw new ApiError(String(payload?.error || res.status), payload ?? {});
   return payload as T;
 }
+
+export const setFicheArchived = (id: string, archived: boolean) =>
+  sendJson<{ archivedAt: string | null; usedBy: Array<{ id: string; title: string }> }>(
+    `/fiches/${encodeURIComponent(id)}/archive`,
+    "PATCH",
+    { archived }
+  );
 
 export const getSettings = () => sendJson<Settings>("/settings", "GET");
 export const updateSettings = (name: string) => sendJson<{ name: string }>("/settings", "PATCH", { name });

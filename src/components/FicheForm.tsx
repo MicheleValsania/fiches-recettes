@@ -97,7 +97,8 @@ export default function FicheForm({
 
   useEffect(() => {
     let active = true;
-    listFichesFromDb()
+    // Archives comprises : une ligne peut déjà pointer vers une fiche archivée.
+    listFichesFromDb("include")
       .then((items) => {
         if (active) setSubRecipeOptions(items);
       })
@@ -649,10 +650,11 @@ export default function FicheForm({
                 >
                   <option value="">{t(lang, "form.subRecipeSelect")}</option>
                   {subRecipeOptions
-                    .filter((item) => item.id !== fiche.id)
+                    .filter((item) => item.id !== fiche.id && (!item.archivedAt || item.id === ing.subFicheId))
                     .map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.title || item.id}
+                        {item.archivedAt ? ` (${t(lang, "app.archivedTag")})` : ""}
                       </option>
                     ))}
                 </select>
