@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./App.css";
 import "./print.css";
@@ -9,7 +9,7 @@ import PriceChangesPanel from "./components/PriceChangesPanel";
 import PriceHistory from "./components/PriceHistory";
 import FichePreview from "./components/FichePreview";
 import AuthPortal from "./components/AuthPortal";
-import LegalLinks, { GuideLink } from "./components/LegalLinks";
+import LegalLinks, { GUIDE_OPENED_EVENT, GuideLink } from "./components/LegalLinks";
 import OnboardingHub, {
   type OnboardingState,
   type OnboardingStepId,
@@ -302,7 +302,12 @@ export default function App() {
   const [subRecipeCosts, setSubRecipeCosts] = useState<Record<string, SubRecipeCost>>({});
   const [openPriceHistory, setOpenPriceHistory] = useState<Record<string, boolean>>({});
 
+  // Référence à jour : deux étapes cochées coup sur coup ne s'écrasent pas.
+  const onboardingRef = useRef(onboarding);
+  onboardingRef.current = onboarding;
+
   const updateOnboarding = (next: OnboardingState) => {
+    onboardingRef.current = next;
     setOnboarding(next);
     if (!apiSession) return;
     if (apiSession.user) {
@@ -328,19 +333,34 @@ export default function App() {
   };
 
   const completeOnboardingStep = (step: OnboardingStepId) => {
-    if (onboarding.completedSteps.includes(step)) return;
-    updateOnboarding({ ...onboarding, completedSteps: [...onboarding.completedSteps, step] });
+    const current = onboardingRef.current;
+    if (!onboardingLoaded || current.completedSteps.includes(step)) return;
+    updateOnboarding({ ...current, completedSteps: [...current.completedSteps, step] });
   };
 
   const onFicheChange = (next: FicheTechnique) => {
+    // Un produit choisi par l'utilisateur pour un ingrédient : étape « Relier les ingrédients ».
+    const linked = (f: FicheTechnique) => f.ingredients.filter((i) => i.supplierProductId || i.subFicheId).length;
+    if (linked(next) > linked(fiche)) completeOnboardingStep("link");
     setFiche(next);
-    if (
-      next.title.trim() ||
-      next.ingredients.some((ingredient) => ingredient.name.trim() || ingredient.qty.trim())
-    ) {
-      completeOnboardingStep("compose");
-    }
   };
+
+  const showEditorForTour = useCallback(() => setView("editor"), []);
+
+  // La fiche d'exemple est déjà complète : l'étape compte sur une fiche de l'utilisateur.
+  const isExampleFiche = /\(exemple\)\s*$/i.test(fiche.title);
+  const onFoodCostComplete = useCallback(() => {
+    if (!isExampleFiche) completeOnboardingStep("foodcost");
+    // completeOnboardingStep lit l'état à jour par référence.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isExampleFiche, onboardingLoaded]);
+
+  const onGuideOpened = useEffectEvent(() => completeOnboardingStep("guide"));
+  useEffect(() => {
+    const listener = () => onGuideOpened();
+    window.addEventListener(GUIDE_OPENED_EVENT, listener);
+    return () => window.removeEventListener(GUIDE_OPENED_EVENT, listener);
+  }, []);
 
   const onGlobalKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const target = event.target as HTMLElement | null;
@@ -446,7 +466,7 @@ export default function App() {
       await saveFicheToDb(fiche);
       lastDbSnapshotRef.current = JSON.stringify(fiche);
       setDbStatus(t(lang, "status.savedDb"));
-      completeOnboardingStep("save");
+      completeOnboardingStep("fiche");
     } catch {
       setDbStatus(t(lang, "status.dbServerError"));
     } finally {
@@ -479,6 +499,7 @@ export default function App() {
       lastDbSnapshotRef.current = JSON.stringify(merged);
       setView("editor");
       setDbStatus(t(lang, "status.ficheLoaded"));
+      completeOnboardingStep("example");
       return true;
     } catch {
       setDbStatus(t(lang, "status.ficheLoadError"));
@@ -972,6 +993,8 @@ export default function App() {
 
       const extraNotes = [supplierApplyAllLabel, productApplyAllLabel].filter(Boolean).join(" ");
       const suffix = extraNotes ? ` ${extraNotes}` : "";
+      if (uniqueSuppliers.length > 0) completeOnboardingStep("supplier");
+      if (imported > 0) completeOnboardingStep("products");
       setImportStatus(
         t(lang, "status.importDone", {
           imported,
@@ -1185,7 +1208,6 @@ export default function App() {
       setSupplierQuery("");
       setView("suppliers");
       setDbStatus("");
-      completeOnboardingStep("suppliers");
     } catch {
       setDbStatus(t(lang, "status.suppliersLoadError"));
     } finally {
@@ -1271,6 +1293,7 @@ export default function App() {
       setDbBusy(true);
       const created = await upsertSupplier(name);
       setSuppliers((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+      completeOnboardingStep("supplier");
       setNewSupplierName("");
     } catch {
       setDbStatus(t(lang, "status.supplierSaveError"));
@@ -1319,6 +1342,7 @@ export default function App() {
         unit
       );
       setSupplierProducts((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+      if (created.unitPrice != null) completeOnboardingStep("products");
       setSupplierProductEdits((prev) => ({
         ...prev,
         [created.id]: {
@@ -1702,13 +1726,13 @@ export default function App() {
               setEditorNavContext(null);
               setView("editor");
               setDbStatus("");
-              completeOnboardingStep("create");
             }}
           >
             {t(lang, "app.newFiche")}
           </button>
 
           <button
+            data-tour="library"
             className={`btn btn-outline nav-btn ${view === "library" ? "nav-btn--active" : ""}`}
             onClick={onOpenLibrary}
             disabled={dbBusy}
@@ -1841,7 +1865,12 @@ export default function App() {
 
             <section className="preview">
               <div ref={previewRef} className="preview-inner">
-                <FichePreview fiche={fiche} lang={lang} getPriceForIngredient={getPriceForIngredient} />
+                <FichePreview
+                  fiche={fiche}
+                  lang={lang}
+                  getPriceForIngredient={getPriceForIngredient}
+                  onFoodCostComplete={onFoodCostComplete}
+                />
               </div>
             </section>
           </>
@@ -2434,6 +2463,7 @@ export default function App() {
           progress={onboarding}
           autoStart={Boolean(apiSession?.user) && !onboarding.tourSeen}
           onChange={updateOnboarding}
+          onShowEditor={showEditorForTour}
         />
       ) : null}
     </div>

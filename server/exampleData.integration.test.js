@@ -37,3 +37,20 @@ test(
     assert.ok(!legacySuppliers.some((item) => item.name === EXAMPLE_SUPPLIER));
   }
 );
+
+test(
+  "first-steps progress keeps the current step ids only",
+  { skip: !testDatabaseUrl, timeout: 30_000 },
+  async (t) => {
+    const { baseUrl } = await startIntegrationServer(t);
+    const { token } = await registerTenant(baseUrl, { email: "etapes@exemple.test", organizationName: "Étapes" });
+    const saved = await request(baseUrl, "/api/onboarding", {
+      method: "PUT",
+      token,
+      body: { completedSteps: ["example", "link", "create", "guide"], tourSeen: true },
+    });
+    assert.equal(saved.response.status, 200);
+    const read = (await request(baseUrl, "/api/onboarding", { token })).payload;
+    assert.deepEqual([...read.completedSteps].sort(), ["example", "guide", "link"]);
+  }
+);

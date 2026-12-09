@@ -588,7 +588,8 @@ route("get", "/api/categories", async (req, res) => {
   res.json(rows);
 });
 
-const onboardingStepIds = new Set(["create", "compose", "suppliers", "save", "export"]);
+// Étapes de « Premiers pas » (src/components/OnboardingHub.tsx, ONBOARDING_STEP_IDS).
+const onboardingStepIds = new Set(["example", "supplier", "products", "fiche", "link", "foodcost", "export", "guide"]);
 
 route("get", "/api/onboarding", async (req, res) => {
   if (!req.auth?.userId) {

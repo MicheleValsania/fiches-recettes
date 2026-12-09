@@ -475,7 +475,7 @@ export default function FicheForm({
 
       <div className="divider" />
 
-      <div className="section-header">
+      <div className="section-header" data-tour="ingredients">
         <h3>{t(lang, "form.ingredients")}</h3>
         <button className="btn btn-ghost" type="button" onClick={addIngredient}>
           {t(lang, "form.addIngredient")}
