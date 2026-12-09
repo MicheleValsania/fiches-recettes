@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { FicheTechnique, IngredientLine } from "../types/fiche";
 import {
   computeFicheUnitCost,
@@ -17,9 +18,11 @@ type Props = {
   getPriceForIngredient: (
     ing: FicheTechnique["ingredients"][number]
   ) => { unitPrice: number | null; unit: string | null } | null;
+  /** Appelé quand toutes les lignes ont un coût (étape « Vérifier le food cost »). */
+  onFoodCostComplete?: () => void;
 };
 
-export default function FichePreview({ fiche, lang, getPriceForIngredient }: Props) {
+export default function FichePreview({ fiche, lang, getPriceForIngredient, onFoodCostComplete }: Props) {
   const hasSupplier = fiche.ingredients.some((ing) => ing.supplier?.trim());
   const hasPricing = fiche.ingredients.some((ing) => {
     const info = getPriceForIngredient(ing);
@@ -37,6 +40,10 @@ export default function FichePreview({ fiche, lang, getPriceForIngredient }: Pro
     })
   );
   const totalFoodCost = foodCost.total;
+
+  useEffect(() => {
+    if (foodCost.complete) onFoodCostComplete?.();
+  }, [foodCost.complete, fiche.id, onFoodCostComplete]);
   const foodCostPerPortion =
     totalFoodCost != null && fiche.portions ? totalFoodCost / fiche.portions : null;
   const batchUnitCost = fiche.batchYieldUnit ? computeFicheUnitCost(totalFoodCost, fiche) : null;
@@ -87,7 +94,7 @@ export default function FichePreview({ fiche, lang, getPriceForIngredient }: Pro
       </div>
 
       {foodCostPerPortion != null && (
-        <div className="foodcost">
+        <div className="foodcost" data-tour="foodcost">
           <div className="foodcost-label">{t(lang, "preview.foodCostPerPortion")}</div>
           <div className="foodcost-value">{formatCurrency(foodCostPerPortion)}</div>
           {totalFoodCost != null && (

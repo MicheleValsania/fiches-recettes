@@ -15,7 +15,13 @@
     pre { background: #fff; border: 1px solid rgba(24, 54, 47, 0.15); border-radius: 6px; padding: 10px 12px;
           overflow-x: auto; font-size: 13px; line-height: 1.5; white-space: pre; }
     :target { background: #fff4d6; }
+    .downloads { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 20px; }
+    .downloads a, .downloads button { font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1; color: var(--ink);
+      background: #fff; border: 1px solid rgba(24, 54, 47, 0.25); border-radius: 999px; padding: 9px 16px;
+      text-decoration: none; cursor: pointer; }
+    .downloads a:hover, .downloads button:hover { border-color: var(--ink); }
     @media (max-width: 600px) { nav.toc ol { columns: 1; } table { font-size: 14px; } }
+    @media print { .downloads, nav.toc { display: none; } h2 { break-after: avoid; } table, pre { break-inside: avoid; } }
   </style>
 </head>
 <body>
@@ -26,7 +32,13 @@
   </header>
 
   <h1>Guide d'utilisation</h1>
-  <p class="updated">Dernière mise à jour : 8 décembre 2026</p>
+  <p class="updated">Dernière mise à jour : 9 décembre 2026</p>
+
+  <div class="downloads no-ai">
+    <button type="button" id="print-guide">Télécharger en PDF</button>
+    <a href="/guide/guide-fiches-recettes.md" download>Version texte pour une IA (.md)</a>
+    <a href="#questions-ia">Poser vos questions à une IA</a>
+  </div>
 
   <p>
     Fiches-Recettes calcule le coût de vos plats à partir des prix de vos fournisseurs : il suffit
@@ -52,6 +64,7 @@
       <li><a href="#ia">Utiliser les JSON avec une IA</a></li>
       <li><a href="#limites">Ce que l'application ne fait pas encore</a></li>
       <li><a href="#aide">Compte, sécurité et aide</a></li>
+      <li><a href="#questions-ia">Poser vos questions à une IA</a></li>
     </ol>
   </nav>
 
@@ -319,6 +332,30 @@ une étape par élément de « steps ».</pre>
   </ul>
   <p>Contact : Michele Valsania, <a href="mailto:michele.valsania@chefside.fr">michele.valsania@chefside.fr</a>.</p>
 
+  <h2 id="questions-ia">Poser vos questions à une IA</h2>
+  <p>
+    Donnez ce guide à un assistant d'IA pour obtenir une réponse immédiate à une question sur
+    l'application. Le guide ne contient aucune donnée de votre établissement : vous pouvez le partager
+    sans précaution particulière.
+  </p>
+  <ol>
+    <li><strong>NotebookLM</strong> (conseillé) : créez un carnet, puis ajoutez comme source
+      l'adresse de ce guide, <a href="https://fiches-recettes.netlify.app/guide/">fiches-recettes.netlify.app/guide</a>,
+      ou le fichier texte. NotebookLM répond à partir de vos seules sources et cite le passage utilisé.
+      Après une mise à jour du guide, synchronisez la source.</li>
+    <li><strong>Un autre assistant</strong> (Claude, ChatGPT, Le Chat…) : joignez le fichier texte à la
+      conversation et commencez par « Réponds uniquement à partir de ce guide ; si la réponse n'y est
+      pas, dis-le. »</li>
+  </ol>
+  <p>
+    Exemples de questions : « Pourquoi le coût de ma crème n'apparaît pas ? », « Comment importer le
+    tarif de mon fournisseur ? », « Quelle est la différence entre prix origine et prix unitaire ? ».
+  </p>
+  <p>
+    Une IA peut mal comprendre ou compléter le guide avec des informations sur d'autres logiciels. En
+    cas de doute, le guide fait foi ; sinon, utilisez le bouton <strong>Une question ?</strong>.
+  </p>
+
   <footer>
     <a href="/legal/confidentialite.html">Confidentialité</a>
     <a href="/legal/mentions-legales.html">Mentions légales</a>
@@ -326,5 +363,8 @@ une étape par élément de « steps ».</pre>
     <a href="/">Fiches-Recettes</a>
   </footer>
 </main>
+<script>
+  document.getElementById("print-guide").addEventListener("click", () => window.print());
+</script>
 </body>
 </html>
