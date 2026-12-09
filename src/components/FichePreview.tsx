@@ -93,10 +93,12 @@ export default function FichePreview({ fiche, lang, getPriceForIngredient, onFoo
         </div>
       </div>
 
-      {foodCostPerPortion != null && (
+      {/* Le cadre s'affiche dès qu'il y a un ingrédient : sans aucun coût calculé, c'est
+          justement là que l'explication de ce qui manque est la plus utile. */}
+      {foodCost.ingredientCount > 0 && (
         <div className="foodcost" data-tour="foodcost">
           <div className="foodcost-label">{t(lang, "preview.foodCostPerPortion")}</div>
-          <div className="foodcost-value">{formatCurrency(foodCostPerPortion)}</div>
+          <div className="foodcost-value">{foodCostPerPortion != null ? formatCurrency(foodCostPerPortion) : "–"}</div>
           {totalFoodCost != null && (
             <div className="foodcost-sub">{t(lang, "preview.totalRecipe", { value: formatCurrency(totalFoodCost) })}</div>
           )}
