@@ -199,6 +199,9 @@ Ingredient fields:
   batch yield (or portions). Cycles and more than 5 nested levels are reported, never looped.
 - `yieldPct`: usable yield after trimming; the line quantity is net, cost and purchase quantity use
   `qty / (yieldPct / 100)`.
+- `notCosted`: left out of the cost on purpose (water, salt, a few herbs). The line costs 0 and does not
+  make the fiche cost incomplete. It is still a real ingredient: purchase quantities are unaffected.
+  Exported as `ingredients[].not_costed` (boolean, additive).
 
 Export v1.1 adds `ingredients[].sub_fiche_id`, `ingredients[].yield_pct`, `batch_yield {value, unit}` and
 `selling_price {ttc, vat_rate_pct}` (null when not set). Sub-recipe lines carry no catalog price.

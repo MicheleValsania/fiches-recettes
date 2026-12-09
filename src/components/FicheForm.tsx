@@ -614,6 +614,20 @@ export default function FicheForm({
               >
                 {ing.subFicheId !== undefined ? t(lang, "form.useProduct") : t(lang, "form.useSubRecipe")}
               </button>
+              <label className="field-checkbox ingredient-not-costed" title={t(lang, "form.notCostedHint")}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(ing.notCosted)}
+                  onChange={(e) =>
+                    set({
+                      ingredients: updateIngredient(fiche.ingredients, idx, {
+                        notCosted: e.target.checked || undefined,
+                      }),
+                    })
+                  }
+                />
+                {t(lang, "form.notCosted")}
+              </label>
             </div>
 
             {ing.subFicheId !== undefined ? (
@@ -870,6 +884,7 @@ export default function FicheForm({
               />
               <div className="cost-chip">
                 {(() => {
+                  if (ing.notCosted) return t(lang, "preview.notCosted");
                   const info = getPriceForIngredient(ing);
                   const unitPrice = info?.unitPrice ?? null;
                   const unit = info?.unit ?? null;

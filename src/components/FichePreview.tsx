@@ -198,6 +198,7 @@ export default function FichePreview({ fiche, lang, getPriceForIngredient, onFoo
                 {hasPricing && (
                   <td className="cell-cost">
                     {(() => {
+                      if (ing.notCosted) return <span className="preview-tag">{t(lang, "preview.notCosted")}</span>;
                       const info = getPriceForIngredient(ing);
                       if (!info || info.unitPrice == null || !info.unit) return emptyMark;
                       const cost = computeIngredientCost({
