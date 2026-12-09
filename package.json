@@ -15,6 +15,7 @@
     "membres:ajouter": "node scripts/add-member.mjs",
     "membres:reinitialiser": "node scripts/reset-password.mjs",
     "fiches:relier": "node scripts/relink-fiches.mjs",
+    "fiches:sous-fiches": "tsc -p tsconfig.scripts.json && node scripts/sub-recipes.mjs",
     "categories:assign:dry": "node scripts/assign-categories.mjs",
     "categories:assign": "node scripts/assign-categories.mjs --apply",
     "test:server": "node --test server/auth.test.js server/http.test.js server/passwords.test.js server/sessionAccess.test.js server/prices.test.js scripts/guide-to-markdown.test.mjs server/categories.test.js",
@@ -23,7 +24,7 @@
     "test:e2e": "node scripts/e2e.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:unit": "tsc -p tsconfig.unit.json && node --test .tmp/unit/tests/unit/costing.test.js .tmp/unit/tests/unit/localDraft.test.js .tmp/unit/tests/unit/csvImport.test.js .tmp/unit/tests/unit/nameMatch.test.js .tmp/unit/tests/unit/quantity.test.js"
+    "test:unit": "tsc -p tsconfig.unit.json && node --test .tmp/unit/tests/unit/costing.test.js .tmp/unit/tests/unit/localDraft.test.js .tmp/unit/tests/unit/csvImport.test.js .tmp/unit/tests/unit/nameMatch.test.js .tmp/unit/tests/unit/quantity.test.js .tmp/unit/tests/unit/catalog.test.js .tmp/unit/tests/unit/subRecipeConversion.test.js"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.1",

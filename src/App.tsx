@@ -46,6 +46,13 @@ import {
 import { parseSupplierCsv, type SupplierCsvItem } from "./utils/csvImport";
 import { resolveSubRecipeCosts, type SubRecipeCost } from "./utils/subRecipeCosts";
 import {
+  buildPriceIndex,
+  linkIngredientsToCatalog,
+  priceFromIndex,
+  type PriceIndex,
+  type PriceMatch,
+} from "./utils/catalog";
+import {
   listSuppliers,
   mergeSupplier,
   mergeSupplierProduct,
@@ -63,11 +70,6 @@ import {
 
 const UI_SCALE_STORAGE_KEY = "fiches-recettes:compact-view";
 
-type PriceMatch = { unitPrice: number | null; unit: string | null; supplierCode: string | null };
-type PriceIndex = {
-  byProductId: Record<string, PriceMatch>;
-  bySupplierKey: Record<string, PriceMatch>;
-};
 type LibrarySort = "updated" | "alphabetical" | "publication";
 type EditorNavContext = {
   source: "library";
@@ -458,8 +460,15 @@ export default function App() {
   async function onImportJson(file: File) {
     try {
       const imported = await readJsonFile<unknown>(file);
+      const copy = importedFicheAsCopy(imported);
+      // Les liens d'un autre compte ont été retirés : on relie au catalogue de ce compte par les noms.
+      try {
+        copy.ingredients = await linkIngredientsToCatalog(copy.ingredients, await listSuppliers(), listSupplierProducts);
+      } catch {
+        // Catalogue injoignable : la fiche est importée sans liens, comme avant.
+      }
       setEditorNavContext(null);
-      setFiche(importedFicheAsCopy(imported));
+      setFiche(copy);
       setDbStatus(t(lang, "status.ficheImportedAsCopy"));
     } catch {
       alert(t(lang, "app.invalidJson"));
@@ -1022,23 +1031,7 @@ export default function App() {
     }
   }
 
-  const getPriceForIngredientFromIndex = (
-    index: PriceIndex,
-    ing: FicheTechnique["ingredients"][number]
-  ): PriceMatch | null => {
-    if (ing.supplierProductId && index.byProductId[ing.supplierProductId]) {
-      return index.byProductId[ing.supplierProductId];
-    }
-    if (ing.supplierId) {
-      const key = `${ing.supplierId}::${normalize(ing.name)}`;
-      return index.bySupplierKey[key] || null;
-    }
-    if (ing.supplier) {
-      const key = `${normalize(ing.supplier)}::${normalize(ing.name)}`;
-      return index.bySupplierKey[key] || null;
-    }
-    return null;
-  };
+  const getPriceForIngredientFromIndex = priceFromIndex;
 
   const getPriceWithSubRecipes = (
     index: PriceIndex,
@@ -1076,27 +1069,15 @@ export default function App() {
       if (match) supplierIds.add(match.id);
     }
 
-    const byProductId: Record<string, PriceMatch> = {};
-    const bySupplierKey: Record<string, PriceMatch> = {};
-
+    const entries = [];
     for (const id of supplierIds) {
-      const supplier = suppliersList.find((s) => s.id === id);
-      const products = await listSupplierProducts(id);
-      for (const p of products) {
-        const info = {
-          unitPrice: p.unitPrice == null ? null : Number(p.unitPrice),
-          unit: p.unit ?? null,
-          supplierCode: p.supplierCode ?? null,
-        };
-        byProductId[p.id] = info;
-        bySupplierKey[`${id}::${normalize(p.name)}`] = info;
-        if (supplier) {
-          bySupplierKey[`${normalize(supplier.name)}::${normalize(p.name)}`] = info;
-        }
-      }
+      entries.push({
+        supplierId: id,
+        supplier: suppliersList.find((s) => s.id === id),
+        products: await listSupplierProducts(id),
+      });
     }
-
-    return { byProductId, bySupplierKey };
+    return buildPriceIndex(entries);
   };
 
   const computeSubRecipeCosts = (target: FicheTechnique) =>
@@ -1165,36 +1146,10 @@ export default function App() {
 
     try {
       setDbBusy(true);
-      const suppliersList = await listSuppliers();
-      const supplierByName = new Map(suppliersList.map((s) => [normalize(s.name), s]));
-      const productsCache = new Map<string, SupplierProduct[]>();
-
-      const updatedIngredients = await Promise.all(
-        ingredients.map(async (ing) => {
-          const supplier =
-            ing.supplierId
-              ? suppliersList.find((s) => s.id === ing.supplierId)
-              : ing.supplier
-                ? supplierByName.get(normalize(ing.supplier))
-                : undefined;
-
-          if (!supplier || !ing.name.trim()) return ing;
-
-          if (!productsCache.has(supplier.id)) {
-            const items = await listSupplierProducts(supplier.id);
-            productsCache.set(supplier.id, items);
-          }
-
-          const products = productsCache.get(supplier.id) || [];
-          const match = products.find((p) => normalize(p.name) === normalize(ing.name));
-          if (!match) return ing;
-
-          return {
-            ...ing,
-            supplierId: supplier.id,
-            supplierProductId: match.id,
-          };
-        })
+      const updatedIngredients = await linkIngredientsToCatalog(
+        ingredients,
+        await listSuppliers(),
+        listSupplierProducts
       );
 
       setFiche((prev) => ({
