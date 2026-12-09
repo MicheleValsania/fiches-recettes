@@ -19,6 +19,7 @@ import OnboardingHub, {
   type OnboardingStepId,
 } from "./components/OnboardingHub";
 import { getInitialLang, LANG_STORAGE_KEY, localeByLang, t, type Lang } from "./i18n";
+import { ProductsPage, type ProductIndexItem } from "./components/ProductsPage";
 import { downloadBlob, downloadJson, readJsonFile, safeFilename } from "./utils/exporters";
 import { buildExportEnvelopeV11 } from "./utils/exportV11";
 import { exportElementToA4Pdf, exportSupplierOrderListPdf, renderElementToA4PdfBlob } from "./utils/pdf";
@@ -304,18 +305,7 @@ export default function App() {
   const [newProductPrice, setNewProductPrice] = useState("");
   const [newProductUnit, setNewProductUnit] = useState("");
   const [supplierProductQuery, setSupplierProductQuery] = useState("");
-  const [allProducts, setAllProducts] = useState<
-    Array<{
-      id: string;
-      name: string;
-      supplierId: string;
-      supplierName: string;
-      unitPrice: number | null;
-      unit: string | null;
-      updatedAt: string;
-    }>
-  >([]);
-  const [allProductsQuery, setAllProductsQuery] = useState("");
+  const [allProducts, setAllProducts] = useState<ProductIndexItem[]>([]);
   const [priceIndex, setPriceIndex] = useState<PriceIndex>({ byProductId: {}, bySupplierKey: {} });
   const [subRecipeCosts, setSubRecipeCosts] = useState<Record<string, SubRecipeCost>>({});
   const [openPriceHistory, setOpenPriceHistory] = useState<Record<string, boolean>>({});
@@ -1218,7 +1208,6 @@ export default function App() {
         return a.supplierName.localeCompare(b.supplierName);
       });
       setAllProducts(flat);
-      setAllProductsQuery("");
       setView("products");
       setDbStatus("");
     } catch {
@@ -1614,18 +1603,6 @@ export default function App() {
     return supplierProducts.filter((p) => p.name.toLowerCase().includes(q));
   }, [supplierProducts, supplierProductQuery]);
 
-  const filteredAllProducts = useMemo(() => {
-    const q = allProductsQuery.trim().toLowerCase();
-    if (!q) return allProducts;
-    return allProducts.filter(
-      (p) => p.name.toLowerCase().includes(q) || p.supplierName.toLowerCase().includes(q)
-    );
-  }, [allProducts, allProductsQuery]);
-
-  const formatUnitPrice = (value: number | null, unit: string | null) => {
-    if (value == null) return "-";
-    return unit ? `${value} ${unit}` : String(value);
-  };
   const locale = localeByLang[lang];
   const langFlag: Record<Lang, string> = { it: "IT", fr: "FR", en: "EN" };
 
@@ -2132,53 +2109,13 @@ export default function App() {
             }
           />
         ) : view === "products" ? (
-          <section className="library">
-            <div className="library-header">
-              <div>
-                <h2 className="section-title">{t(lang, "app.sectionProductsTitle")}</h2>
-                <p className="muted">{t(lang, "app.sectionProductsDesc")}</p>
-              </div>
-              <div className="library-actions">
-                <input
-                  className="input"
-                  placeholder={t(lang, "app.searchProductOrSupplier")}
-                  value={allProductsQuery}
-                  ref={productsSearchRef}
-                  onChange={(e) => setAllProductsQuery(e.target.value)}
-                />
-                <button className="btn btn-outline" onClick={() => setView("editor")}>
-                  {t(lang, "app.backToEditor")}
-                </button>
-              </div>
-            </div>
-
-            <div className="library-list library-list--index">
-              {filteredAllProducts.length > 0 ? (
-                <div className="product-index-row product-index-row--header">
-                  <div className="product-index-name">{t(lang, "app.productHeaderName")}</div>
-                  <div className="product-index-supplier">{t(lang, "app.productHeaderSupplier")}</div>
-                  <div className="product-index-price">{t(lang, "app.productHeaderPrice")}</div>
-                  <div className="product-index-updated">{t(lang, "app.productHeaderUpdated")}</div>
-                </div>
-              ) : null}
-              {filteredAllProducts.length === 0 ? (
-                <div className="library-empty">{t(lang, "app.noProducts")}</div>
-              ) : (
-                filteredAllProducts.map((product) => (
-                  <div key={product.id} className="product-index-row">
-                    <div className="product-index-name">{product.name}</div>
-                    <div className="product-index-supplier">{product.supplierName}</div>
-                    <div className="product-index-price">
-                      {formatUnitPrice(product.unitPrice, product.unit)}
-                    </div>
-                    <div className="product-index-updated">
-                      {new Date(product.updatedAt).toLocaleDateString(locale)}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
+          <ProductsPage
+            lang={lang}
+            locale={locale}
+            products={allProducts}
+            searchRef={productsSearchRef}
+            onBack={() => setView("editor")}
+          />
         ) : (
           <section className="library">
             <div className="library-header">
