@@ -42,6 +42,10 @@ export default function PriceChangesPanel({ lang }: Props) {
 
   const dateFormatter = new Intl.DateTimeFormat(localeByLang[lang], { dateStyle: "short" });
 
+  // Les variations à vérifier viennent des factures CookOps. Sans aucune en attente
+  // (cas de tous les établissements sans CookOps), le panneau ne s'affiche pas.
+  if (!showAll && status !== "error" && changes.length === 0) return null;
+
   return (
     <section className="price-changes" aria-live="polite">
       <div className="price-changes-header">

@@ -1761,3 +1761,9 @@
   opacity: 0.75;
   max-width: 760px;
 }
+
+/* Renvois vers le guide (public/guide) */
+.guide-link { color: inherit; font-weight: 600; white-space: nowrap; }
+.guide-link::after { content: " ↗"; font-weight: 400; }
+.toolbar-guide-link { align-self: center; font-size: 13px; }
+.onboarding-guide-link { margin: 12px 0 0; }
