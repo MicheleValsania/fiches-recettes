@@ -81,3 +81,17 @@ test("an incomplete sub-recipe names the lines without a price", async () => {
   assert.deepEqual(items.map((i) => i.status), [{ code: "incomplete", missing: ["eau", "sel fin"] }]);
   assert.equal(changed.length, 0);
 });
+
+test("water and salt marked not costed no longer block the conversion", async () => {
+  const fiches = [
+    fiche("riz", "Riz pilaf", [
+      { name: "Huile", qty: "100 ml", supplier: "ats" },
+      { name: "eau", qty: "1 l", notCosted: true },
+      { name: "sel fin", qty: "QS", supplier: "ats", notCosted: true },
+    ], { batchYieldQty: 1, batchYieldUnit: "kg" }),
+    fiche("plat", "Bowl", [{ name: "Riz pilaf", qty: "150 g", supplier: "Interne" }]),
+  ];
+  const { items } = await planSubRecipeConversion(fiches, suppliers, products);
+  assert.equal(items[0].status.code, "ok");
+  assert.ok(Math.abs((items[0].after ?? 0) - 0.15) < 1e-9); // 1 €/kg × 150 g
+});

@@ -182,3 +182,17 @@ test("explains why an ingredient has no cost", () => {
   );
   assert.deepEqual(ingredientCostIssue({ name: "Fond", qty: "1 l", subFicheId: "f1" }), { code: "subRecipe" });
 });
+
+test("a line marked not costed counts as 0 and keeps the cost complete", () => {
+  const water = { name: "eau", qty: "1 l", notCosted: true };
+  assert.equal(computeIngredientCost(water), 0);
+  assert.equal(ingredientCostIssue(water), null);
+  const summary = computeFoodCostSummary([
+    { name: "Huile", qty: "100 ml", unitPrice: 10, unitPriceUnit: "l" as const },
+    water,
+    { name: "sel", qty: "QS", notCosted: true },
+  ]);
+  assert.equal(summary.complete, true);
+  assert.equal(summary.total, 1);
+  assert.equal(summary.calculatedCount, 3);
+});

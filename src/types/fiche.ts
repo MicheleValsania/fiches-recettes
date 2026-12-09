@@ -15,6 +15,8 @@ export type IngredientLine = {
   subFicheId?: string;
   /** Usable yield in % after trimming/cleaning (e.g. 70 for fish fillets). Qty is the net quantity. */
   yieldPct?: number;
+  /** Not costed on purpose (water, salt, a few herbs): counts as 0 and does not make the cost incomplete. */
+  notCosted?: boolean;
 };
 
 export type HaccpProcess =

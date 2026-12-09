@@ -53,6 +53,8 @@ type ExportFicheV11 = {
     sub_fiche_id: string | null;
     /** Usable yield %, the quantity being net. Null means 100%. */
     yield_pct: number | null;
+    /** Left out of the cost on purpose (water, salt…): cost 0, still a real ingredient to buy. */
+    not_costed: boolean;
   }>;
   /** Total quantity produced by the recipe, used to scale sub-recipes. */
   batch_yield: { value: number; unit: string } | null;
@@ -262,6 +264,7 @@ function mapFicheToExportV11(fiche: FicheTechnique, language: Lang, globalWarnin
         ingredient.yieldPct != null && ingredient.yieldPct > 0 && ingredient.yieldPct <= 100
           ? ingredient.yieldPct
           : null,
+      not_costed: Boolean(ingredient.notCosted),
     })),
     batch_yield:
       fiche.batchYieldUnit && fiche.batchYieldQty != null && fiche.batchYieldQty > 0

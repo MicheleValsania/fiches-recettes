@@ -164,6 +164,7 @@ export type IngredientCostIssue =
  * The line must already carry the resolved price (unitPrice / unitPriceUnit), as in the preview.
  */
 export function ingredientCostIssue(ingredient: IngredientLine): IngredientCostIssue | null {
+  if (ingredient.notCosted) return null;
   if (ingredient.unitPrice == null || !ingredient.unitPriceUnit) {
     if (ingredient.subFicheId) return { code: "subRecipe" };
     if (!ingredient.supplier?.trim() && !ingredient.supplierId) return { code: "noSupplier" };
@@ -192,6 +193,7 @@ export function yieldFactor(yieldPct: number | undefined | null): number {
  * with a yield below 100% the purchased (gross) quantity, and therefore the cost, is higher.
  */
 export function computeIngredientCost(ingredient: IngredientLine): number | null {
+  if (ingredient.notCosted) return 0;
   if (ingredient.unitPrice == null || !ingredient.unitPriceUnit) return null;
   const parsed = parseQuantity(ingredient.qty || "");
   if (!parsed) return null;

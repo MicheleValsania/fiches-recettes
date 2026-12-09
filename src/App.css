@@ -1611,7 +1611,13 @@
 .ingredient-kind {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
   margin: 2px 0 4px;
+}
+
+.ingredient-not-costed {
+  font-size: 12px;
 }
 
 .btn-compact {
