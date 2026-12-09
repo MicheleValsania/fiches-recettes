@@ -25,6 +25,8 @@ import { SupplierDetailPage } from "./components/SupplierDetailPage";
 import { EMPTY_NEW_PRODUCT, productEditFrom, type NewProductDraft, type ProductEdit } from "./utils/productEdits";
 import { downloadBlob, downloadJson, readJsonFile, safeFilename } from "./utils/exporters";
 import { importSupplierCsvItems, readFileText } from "./utils/supplierCsvImport";
+import { useFicheCosting } from "./hooks/useFicheCosting";
+import { loadPriceIndex, loadSubRecipeCosts } from "./utils/ficheCosting";
 import { buildExportEnvelopeV11 } from "./utils/exportV11";
 import { exportElementToA4Pdf, exportSupplierOrderListPdf, renderElementToA4PdfBlob } from "./utils/pdf";
 import { createZipBlob } from "./utils/zip";
@@ -50,14 +52,7 @@ import {
   type Settings,
 } from "./utils/db";
 import { parseSupplierCsv, type SupplierCsvItem } from "./utils/csvImport";
-import { resolveSubRecipeCosts, type SubRecipeCost } from "./utils/subRecipeCosts";
-import {
-  buildPriceIndex,
-  linkIngredientsToCatalog,
-  priceFromIndex,
-  type PriceIndex,
-  type PriceMatch,
-} from "./utils/catalog";
+import { linkIngredientsToCatalog, priceFromIndex, priceWithSubRecipes } from "./utils/catalog";
 import {
   listSuppliers,
   mergeSupplier,
@@ -176,6 +171,7 @@ export default function App() {
   const [onboarding, setOnboarding] = useState<OnboardingState>({ completedSteps: [], tourSeen: false });
   const [onboardingLoaded, setOnboardingLoaded] = useState(false);
   const [fiche, setFiche] = useState<FicheTechnique>(() => newFiche());
+  const { subRecipeCosts, getPriceForIngredient, rebuildPriceIndex } = useFicheCosting(fiche);
   const lastDbSnapshotRef = useRef<string>(JSON.stringify(fiche));
   // Session dont le brouillon a été relu : on n'écrit rien avant, pour ne jamais
   // ranger la fiche d'un compte sous la clé d'un autre.
@@ -302,8 +298,6 @@ export default function App() {
   const [newProduct, setNewProduct] = useState<NewProductDraft>(EMPTY_NEW_PRODUCT);
   const [supplierProductQuery, setSupplierProductQuery] = useState("");
   const [allProducts, setAllProducts] = useState<ProductIndexItem[]>([]);
-  const [priceIndex, setPriceIndex] = useState<PriceIndex>({ byProductId: {}, bySupplierKey: {} });
-  const [subRecipeCosts, setSubRecipeCosts] = useState<Record<string, SubRecipeCost>>({});
   const [openPriceHistory, setOpenPriceHistory] = useState<Record<string, boolean>>({});
 
   // Référence à jour : deux étapes cochées coup sur coup ne s'écrasent pas.
@@ -657,7 +651,7 @@ export default function App() {
 
       const fichesWithResolvedPrices = await Promise.all(
         fiches.map(async (entry) => {
-          const localPriceIndex = await buildPriceIndexForIngredients(entry.ingredients ?? []);
+          const localPriceIndex = await loadPriceIndex(entry.ingredients ?? []);
           const normalizeExportUnit = (value: string | null): FicheTechnique["ingredients"][number]["unitPriceUnit"] => {
             if (!value) return undefined;
             const unit = value.toLowerCase();
@@ -668,7 +662,7 @@ export default function App() {
           };
           const ingredients = (entry.ingredients ?? []).map((ing) => {
             if (ing.subFicheId) return { ...ing, unitPrice: undefined, unitPriceUnit: undefined };
-            const match = getPriceForIngredientFromIndex(localPriceIndex, ing);
+            const match = priceFromIndex(localPriceIndex, ing);
             if (!match) return ing;
             // The current catalog price wins over the price stored on the line when it was linked.
             return {
@@ -734,10 +728,10 @@ export default function App() {
         const root = createRoot(wrapper);
 
         try {
-          const localPriceIndex = await buildPriceIndexForIngredients(current.ingredients);
-          const localSubCosts = await computeSubRecipeCosts(current);
+          const localPriceIndex = await loadPriceIndex(current.ingredients);
+          const localSubCosts = await loadSubRecipeCosts(current);
           const getLocalPrice = (ing: FicheTechnique["ingredients"][number]) =>
-            getPriceWithSubRecipes(localPriceIndex, localSubCosts, ing);
+            priceWithSubRecipes(localPriceIndex, localSubCosts, ing);
 
           root.render(
             <div className="preview-inner">
@@ -844,115 +838,6 @@ export default function App() {
       if (importInputRef.current) importInputRef.current.value = "";
     }
   }
-
-  const getPriceForIngredientFromIndex = priceFromIndex;
-
-  const getPriceWithSubRecipes = (
-    index: PriceIndex,
-    subCosts: Record<string, SubRecipeCost>,
-    ing: FicheTechnique["ingredients"][number]
-  ): PriceMatch | null => {
-    if (ing.subFicheId) {
-      const cost = subCosts[ing.subFicheId];
-      return cost ? { unitPrice: cost.unitPrice, unit: cost.unit, supplierCode: null } : null;
-    }
-    return getPriceForIngredientFromIndex(index, ing);
-  };
-
-  const getPriceForIngredient = (ing: FicheTechnique["ingredients"][number]) =>
-    getPriceWithSubRecipes(priceIndex, subRecipeCosts, ing);
-
-  const buildPriceIndexForIngredients = async (
-    ingredients: FicheTechnique["ingredients"]
-  ): Promise<PriceIndex> => {
-    const supplierIds = new Set<string>();
-    const supplierNames = new Set<string>();
-    for (const ing of ingredients) {
-      if (ing.supplierId) supplierIds.add(ing.supplierId);
-      else if (ing.supplier?.trim()) supplierNames.add(normalize(ing.supplier));
-    }
-
-    if (supplierIds.size === 0 && supplierNames.size === 0) {
-      return { byProductId: {}, bySupplierKey: {} };
-    }
-
-    const suppliersList = await listSuppliers();
-    const suppliersByName = new Map(suppliersList.map((s) => [normalize(s.name), s]));
-    for (const name of supplierNames) {
-      const match = suppliersByName.get(name);
-      if (match) supplierIds.add(match.id);
-    }
-
-    const entries = [];
-    for (const id of supplierIds) {
-      entries.push({
-        supplierId: id,
-        supplier: suppliersList.find((s) => s.id === id),
-        products: await listSupplierProducts(id),
-      });
-    }
-    return buildPriceIndex(entries);
-  };
-
-  const computeSubRecipeCosts = (target: FicheTechnique) =>
-    resolveSubRecipeCosts(
-      target.ingredients ?? [],
-      {
-        loadFiche: (id) => loadFicheFromDb(id).catch(() => null),
-        buildPriceLookup: async (ingredients) => {
-          const index = await buildPriceIndexForIngredients(ingredients);
-          return (ing) => getPriceForIngredientFromIndex(index, ing);
-        },
-      },
-      target.id
-    );
-
-  const rebuildPriceIndex = async (ingredients: FicheTechnique["ingredients"]) => {
-    const next = await buildPriceIndexForIngredients(ingredients);
-    setPriceIndex(next);
-  };
-
-  const loadPriceIndex = useEffectEvent((ingredients: FicheTechnique["ingredients"]) =>
-    buildPriceIndexForIngredients(ingredients)
-  );
-
-  // Sub-recipe unit costs do not depend on quantities: recompute only when the linked fiches change.
-  const loadSubRecipeCosts = useEffectEvent(() => computeSubRecipeCosts(fiche));
-  const subFicheKey = fiche.ingredients.map((ing) => ing.subFicheId ?? "").join("|");
-
-  useEffect(() => {
-    let active = true;
-    if (!subFicheKey.replace(/\|/g, "")) {
-      setSubRecipeCosts({});
-      return;
-    }
-    (async () => {
-      try {
-        const next = await loadSubRecipeCosts();
-        if (active) setSubRecipeCosts(next);
-      } catch {
-        if (active) setSubRecipeCosts({});
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [subFicheKey, fiche.id]);
-
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const next = await loadPriceIndex(fiche.ingredients);
-        if (active) setPriceIndex(next);
-      } catch {
-        if (active) setPriceIndex({ byProductId: {}, bySupplierKey: {} });
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [fiche.ingredients]);
 
   async function syncFicheFromSuppliers() {
     const ingredients = fiche.ingredients;
