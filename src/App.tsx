@@ -28,6 +28,7 @@ import {
   type ApiSession,
   type ApiAuthOptions,
 } from "./utils/apiBase";
+import { looksSimilar, normalizeName } from "./utils/nameMatch";
 import { clearSessionData, onboardingKey, purgeLegacyDraft, readDraft, writeDraft } from "./utils/localDraft";
 import {
   deleteFicheFromDb,
@@ -346,6 +347,18 @@ export default function App() {
   };
 
   const showEditorForTour = useCallback(() => setView("editor"), []);
+
+  // Créé depuis la fiche : on le dit (jamais de création silencieuse) et Premiers pas suit.
+  const onCatalogCreated = (event: { kind: "supplier" | "product" | "price"; name: string }) => {
+    if (event.kind === "supplier") {
+      setDbStatus(t(lang, "status.ficheSupplierCreated", { name: event.name }));
+      completeOnboardingStep("supplier");
+    } else if (event.kind === "product") {
+      setDbStatus(t(lang, "status.ficheProductCreated", { name: event.name }));
+    } else {
+      completeOnboardingStep("products");
+    }
+  };
 
   // La fiche d'exemple est déjà complète : l'étape compte sur une fiche de l'utilisateur.
   const isExampleFiche = /\(exemple\)\s*$/i.test(fiche.title);
@@ -714,41 +727,7 @@ export default function App() {
     }
   }
 
-  const normalize = (value: string) =>
-    value
-      .trim()
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/\p{Diacritic}/gu, "")
-      .replace(/[^\p{Letter}\p{Number}]+/gu, " ")
-      .replace(/\s+/g, " ");
-
-  const looksSimilar = (candidateRaw: string, existingRaw: string) => {
-    const candidate = normalize(candidateRaw);
-    const existing = normalize(existingRaw);
-    if (!candidate || !existing) return false;
-    if (candidate === existing) return false;
-
-    const hasMeaning = (value: string) => value.length >= 4;
-    if (!hasMeaning(candidate) || !hasMeaning(existing)) return false;
-
-    const candidateRegex = new RegExp(`\\b${candidate}\\b`, "i");
-    const existingRegex = new RegExp(`\\b${existing}\\b`, "i");
-    if (candidateRegex.test(existing) || existingRegex.test(candidate)) return true;
-
-    const candidateParts = candidate.split(" ").filter((p) => p.length >= 4);
-    const existingParts = existing.split(" ").filter((p) => p.length >= 4);
-    for (const part of candidateParts) {
-      const partRegex = new RegExp(`\\b${part}\\b`, "i");
-      if (partRegex.test(existing)) return true;
-    }
-    for (const part of existingParts) {
-      const partRegex = new RegExp(`\\b${part}\\b`, "i");
-      if (partRegex.test(candidate)) return true;
-    }
-
-    return false;
-  };
+  const normalize = normalizeName;
 
   const readFileText = async (file: File) => {
     const buffer = await file.arrayBuffer();
@@ -833,7 +812,7 @@ export default function App() {
 
         let similar: Supplier | null = null;
         for (const candidate of existingSuppliers) {
-          if (looksSimilar(name, candidate.name)) {
+          if (looksSimilar(name, candidate.name, "supplier")) {
             similar = candidate;
             break;
           }
@@ -904,7 +883,7 @@ export default function App() {
         } else {
           let similarProduct: SupplierProduct | undefined;
           for (const p of existingProducts) {
-            if (looksSimilar(item.product, p.name)) {
+            if (looksSimilar(item.product, p.name, "product")) {
               similarProduct = p;
               break;
             }
@@ -1860,6 +1839,7 @@ export default function App() {
                 getPriceForIngredient={getPriceForIngredient}
                 onPriceIndexRefresh={(ingredients) => rebuildPriceIndex(ingredients ?? fiche.ingredients)}
                 subRecipeCosts={subRecipeCosts}
+                onCatalogCreated={onCatalogCreated}
               />
             </section>
 
