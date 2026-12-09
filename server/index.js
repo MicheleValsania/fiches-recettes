@@ -434,6 +434,7 @@ async function bootstrapSchema() {
 
     await client.query(`
       ALTER TABLE fiches ADD COLUMN IF NOT EXISTS tenant_id TEXT;
+      ALTER TABLE fiches ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
       ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS tenant_id TEXT;
       ALTER TABLE supplier_products ADD COLUMN IF NOT EXISTS tenant_id TEXT;
       ALTER TABLE categories ADD COLUMN IF NOT EXISTS tenant_id TEXT;
@@ -559,16 +560,42 @@ route("get", "/api/health", async (_req, res) => {
   }
 });
 
+// Fiches archivées : hors de la liste par défaut (bibliothèque, CookOps), mais toujours
+// lisibles par leur id (une sous-recette archivée garde son coût).
+// ?archived=only → seulement les archives ; ?archived=include → tout.
 route("get", "/api/fiches", async (req, res) => {
+  const mode = req.query.archived === "only" ? "only" : req.query.archived === "include" ? "include" : "exclude";
   const { rows } = await pool.query(
     `SELECT id, title, data->>'category' AS category,
-            created_at AS "createdAt", updated_at AS "updatedAt"
+            created_at AS "createdAt", updated_at AS "updatedAt", archived_at AS "archivedAt"
      FROM fiches
      WHERE tenant_id = $1
+       AND ($2 = 'include' OR ($2 = 'only') = (archived_at IS NOT NULL))
      ORDER BY updated_at DESC`,
-    [tenantId(req)]
+    [tenantId(req), mode]
   );
   res.json(rows);
+});
+
+// Archiver ou restaurer. Renvoie les fiches actives qui l'utilisent comme sous-recette.
+route("patch", "/api/fiches/:id/archive", async (req, res) => {
+  if (typeof req.body?.archived !== "boolean") return res.status(400).json({ error: "archived must be a boolean" });
+  const { rows } = await pool.query(
+    `UPDATE fiches SET archived_at = CASE WHEN $3 THEN COALESCE(archived_at, now()) ELSE NULL END
+     WHERE id = $1 AND tenant_id = $2
+     RETURNING archived_at AS "archivedAt"`,
+    [req.params.id, tenantId(req), req.body.archived]
+  );
+  if (!rows[0]) return res.status(404).json({ error: "Not found" });
+  const { rows: usedBy } = await pool.query(
+    `SELECT id, title FROM fiches AS f
+     WHERE f.tenant_id = $2 AND f.archived_at IS NULL AND f.id <> $1
+       AND jsonb_typeof(f.data->'ingredients') = 'array'
+       AND EXISTS (SELECT 1 FROM jsonb_array_elements(f.data->'ingredients') AS ing WHERE ing->>'subFicheId' = $1)
+     ORDER BY title`,
+    [req.params.id, tenantId(req)]
+  );
+  res.json({ archivedAt: rows[0].archivedAt, usedBy });
 });
 
 route("get", "/api/fiches/:id", async (req, res) => {

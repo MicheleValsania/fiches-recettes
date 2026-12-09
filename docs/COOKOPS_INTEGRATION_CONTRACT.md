@@ -18,8 +18,9 @@ When these IDs are present, food-cost lookup in `fiches-recettes` is determinist
 
 ## Current backend API surface (`fiches-recettes`)
 - `GET /api/health`
-- `GET /api/fiches`
-- `GET /api/fiches/:id`
+- `GET /api/fiches` (active fiches only; `?archived=only` for archived ones, `?archived=include` for all, each with `archivedAt`)
+- `GET /api/fiches/:id` (archived fiches included: sub-recipes keep resolving)
+- `PATCH /api/fiches/:id/archive` (`{ "archived": true|false }`; returns `archivedAt` and `usedBy`, the active fiches using it as a sub-recipe)
 - `POST /api/fiches` (upsert by `id`)
 - `DELETE /api/fiches/:id`
 - `GET /api/categories`

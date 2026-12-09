@@ -37,6 +37,7 @@ import { clearSessionData, onboardingKey, purgeLegacyDraft, readDraft, writeDraf
 import {
   deleteFicheFromDb,
   listFichesFromDb,
+  setFicheArchived,
   loadFicheFromDb,
   saveFicheToDb,
   type FicheListItem,
@@ -281,6 +282,8 @@ export default function App() {
   const [categoriesVersion, setCategoriesVersion] = useState(0);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [library, setLibrary] = useState<FicheListItem[]>([]);
+  // Bibliothèque : fiches actives, ou archives.
+  const [libraryArchived, setLibraryArchived] = useState(false);
   const [libraryQuery, setLibraryQuery] = useState("");
   const [libraryCategoryQuery, setLibraryCategoryQuery] = useState("");
   const [librarySort, setLibrarySort] = useState<LibrarySort>("updated");
@@ -536,6 +539,7 @@ export default function App() {
       if (!canLeave) return;
       const items = await listFichesFromDb();
       setLibrary(items);
+      setLibraryArchived(false);
       setView("library");
       setDbStatus("");
     } catch {
@@ -606,6 +610,38 @@ export default function App() {
       setLibrary((prev) => prev.filter((f) => f.id !== item.id));
     } catch {
       setDbStatus(t(lang, "status.deleteFicheError"));
+    } finally {
+      setDbBusy(false);
+    }
+  }
+
+  async function onToggleLibraryArchives() {
+    try {
+      setDbBusy(true);
+      const next = !libraryArchived;
+      setLibrary(await listFichesFromDb(next ? "only" : undefined));
+      setLibraryArchived(next);
+      setDbStatus("");
+    } catch {
+      setDbStatus(t(lang, "status.libraryLoadError"));
+    } finally {
+      setDbBusy(false);
+    }
+  }
+
+  async function onArchiveFromLibrary(item: FicheListItem, archived: boolean) {
+    const title = item.title || t(lang, "app.untitled");
+    try {
+      setDbBusy(true);
+      const { usedBy } = await setFicheArchived(item.id, archived);
+      setLibrary((prev) => prev.filter((f) => f.id !== item.id));
+      let message = t(lang, archived ? "status.ficheArchived" : "status.ficheRestored", { title });
+      if (archived && usedBy.length > 0) {
+        message += ` ${t(lang, "status.archivedStillUsed", { fiches: usedBy.map((f) => f.title || f.id).join(", ") })}`;
+      }
+      setDbStatus(message);
+    } catch {
+      setDbStatus(t(lang, "status.archiveError"));
     } finally {
       setDbBusy(false);
     }
@@ -1919,8 +1955,10 @@ export default function App() {
           <section className="library">
             <div className="library-header">
               <div>
-                <h2 className="section-title">{t(lang, "app.sectionLibraryTitle")}</h2>
-                <p className="muted">{t(lang, "app.sectionLibraryDesc")}</p>
+                <h2 className="section-title">
+                  {t(lang, libraryArchived ? "app.sectionArchivesTitle" : "app.sectionLibraryTitle")}
+                </h2>
+                <p className="muted">{t(lang, libraryArchived ? "app.sectionArchivesDesc" : "app.sectionLibraryDesc")}</p>
               </div>
               <div className="library-actions">
                 <input
@@ -1957,6 +1995,14 @@ export default function App() {
                     <option key={category} value={category} />
                   ))}
                 </datalist>
+                <button
+                  className={`btn btn-outline ${libraryArchived ? "compact-toggle--active" : ""}`}
+                  onClick={onToggleLibraryArchives}
+                  disabled={dbBusy}
+                  aria-pressed={libraryArchived}
+                >
+                  {t(lang, libraryArchived ? "app.showActive" : "app.showArchives")}
+                </button>
                 <button className="btn btn-outline" onClick={onExportAllFiches} disabled={dbBusy}>
                   {t(lang, "app.exportAllJson")}
                 </button>
@@ -1979,7 +2025,7 @@ export default function App() {
             <div className="library-list library-list--index">
               {orderedLibrary.length === 0 ? (
                 <div className="library-empty">
-                  {t(lang, "app.noFiches")}
+                  {t(lang, libraryArchived ? "app.noArchives" : "app.noFiches")}
                 </div>
               ) : (
                 orderedLibrary.map((item, idx) => (
@@ -1994,6 +2040,14 @@ export default function App() {
                         {item.category?.trim() ? `${item.category} | ` : ""}
                         {t(lang, "app.updatedAt", { value: new Date(item.updatedAt).toLocaleString(locale) })}
                       </div>
+                    </button>
+                    <button
+                      className="btn btn-ghost btn-compact library-archive"
+                      onClick={() => onArchiveFromLibrary(item, !libraryArchived)}
+                      disabled={dbBusy}
+                      title={t(lang, libraryArchived ? "app.restoreHint" : "app.archiveHint")}
+                    >
+                      {t(lang, libraryArchived ? "app.restore" : "app.archive")}
                     </button>
                     <button
                       className="icon-button icon-button--ghost library-delete"
