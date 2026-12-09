@@ -894,7 +894,7 @@ export default function FicheForm({
               if (info?.unitPrice != null && unit) {
                 const issue = ingredientCostIssue({ ...ing, unitPrice: info.unitPrice, unitPriceUnit: unit });
                 if (issue) {
-                  const unitIssue = ["unitMismatch", "missingUnit", "unknownUnit"].includes(issue.code);
+                  const unitIssue = ["unitMismatch", "missingUnit", "unknownUnit", "ambiguousQty"].includes(issue.code);
                   warnings.push({ text: costIssueText(lang, issue), section: unitIssue ? "unites" : "food-cost" });
                 }
               }
