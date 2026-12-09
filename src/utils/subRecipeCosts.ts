@@ -13,6 +13,8 @@ export type SubRecipeCost = {
   unit: string | null;
   totalCost: number | null;
   complete: boolean;
+  /** Lignes de la sous-recette dont le coût manque (ou sous-recettes elles-mêmes incomplètes). */
+  missing?: string[];
   error?: "missing" | "cycle" | "depth" | "no_yield";
 };
 
@@ -73,11 +75,15 @@ export async function resolveSubRecipeCosts(
 
     const lookup = await deps.buildPriceLookup(fiche.ingredients ?? []);
     let subRecipesComplete = true;
+    const incompleteSubRecipes: IngredientLine[] = [];
     const priced: IngredientLine[] = [];
     for (const ingredient of fiche.ingredients ?? []) {
       if (ingredient.subFicheId) {
         const nested = await compute(ingredient.subFicheId, [...stack, ficheId]);
-        if (!nested.complete) subRecipesComplete = false;
+        if (!nested.complete) {
+          subRecipesComplete = false;
+          incompleteSubRecipes.push(ingredient);
+        }
         priced.push(withPrice(ingredient, nested));
       } else {
         priced.push(withPrice(ingredient, lookup(ingredient)));
@@ -86,6 +92,7 @@ export async function resolveSubRecipeCosts(
 
     const summary = computeFoodCostSummary(priced);
     const unitCost = computeFicheUnitCost(summary.total, fiche);
+    const missing = [...new Set([...summary.incompleteIngredients, ...incompleteSubRecipes].map((i) => i.name || i.displayName || "?"))];
     const result: SubRecipeCost = {
       ficheId,
       title: fiche.title,
@@ -93,6 +100,7 @@ export async function resolveSubRecipeCosts(
       unit: unitCost?.unit ?? null,
       totalCost: summary.total,
       complete: summary.complete && subRecipesComplete && unitCost != null,
+      ...(missing.length ? { missing } : {}),
       ...(summary.total != null && unitCost == null ? { error: "no_yield" as const } : {}),
     };
     results[ficheId] = result;

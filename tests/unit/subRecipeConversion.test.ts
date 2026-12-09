@@ -67,3 +67,17 @@ test("refuses a conversion that would make two fiches use each other", async () 
   assert.deepEqual(items.map((i) => i.status.code), ["ok", "subRecipe"]);
   assert.equal(changed.length, 1);
 });
+
+test("an incomplete sub-recipe names the lines without a price", async () => {
+  const fiches = [
+    fiche("riz", "Riz pilaf", [
+      { name: "Huile", qty: "10 ml", supplier: "ats" },
+      { name: "eau", qty: "1 l" },
+      { name: "sel fin", qty: "QS", supplier: "ats" },
+    ], { batchYieldQty: 1, batchYieldUnit: "kg" }),
+    fiche("plat", "Bowl", [{ name: "Riz pilaf", qty: "150 g", supplier: "Interne" }]),
+  ];
+  const { items, changed } = await planSubRecipeConversion(fiches, suppliers, products);
+  assert.deepEqual(items.map((i) => i.status), [{ code: "incomplete", missing: ["eau", "sel fin"] }]);
+  assert.equal(changed.length, 0);
+});
