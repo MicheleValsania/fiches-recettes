@@ -26,16 +26,6 @@
   }
 }
 
-.pdf-exporting .app--compact {
-  --ui-scale: var(--pdf-ui-scale, 0.75);
-}
-
-.pdf-exporting .app-scale {
-  transform: none !important;
-  zoom: 1 !important;
-  width: auto !important;
-}
-
 .topbar {
   position: sticky;
   top: 0;
@@ -1392,6 +1382,12 @@
 
 .foodcost-incomplete div {
   margin-top: 5px;
+}
+
+/* Résumé du bloc dans le PDF (le <summary> y devient un simple bloc). */
+.foodcost-incomplete .pdf-summary {
+  margin-top: 0;
+  font-weight: 700;
 }
 
 .foodcost-incomplete ul {
