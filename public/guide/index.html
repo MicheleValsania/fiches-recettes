@@ -59,6 +59,7 @@
       <li><a href="#fournisseurs">Fournisseurs et produits</a></li>
       <li><a href="#unites">La règle des unités</a></li>
       <li><a href="#fiche">Écrire une fiche</a></li>
+      <li><a href="#parametres">Catégories et points de vente</a></li>
       <li><a href="#food-cost">Lire le food cost</a></li>
       <li><a href="#export">Imprimer et exporter</a></li>
       <li><a href="#ia">Utiliser les JSON avec une IA</a></li>
@@ -177,7 +178,8 @@ Primeur;Citron jaune;;3,80;kg;3,80;kg</pre>
   </p>
   <p><strong>En-tête</strong></p>
   <ul>
-    <li><strong>Titre</strong>, <strong>Catégorie</strong> (liste regroupée par point de vente) et
+    <li><strong>Titre</strong>, <strong>Catégorie</strong> (liste regroupée par point de vente, voir
+      <a href="#parametres">Catégories et points de vente</a>) et
       <strong>Portions</strong>.</li>
     <li><strong>Prix de vente TTC / portion</strong> et <strong>TVA %</strong> (10 % par défaut,
       restauration sur place) : facultatifs, ils donnent le ratio matière et la marge.</li>
@@ -224,6 +226,33 @@ Primeur;Citron jaune;;3,80;kg;3,80;kg</pre>
     espace. En passant à un autre écran ou à une nouvelle fiche, l'application enregistre aussi les
     modifications en cours. Les fiches enregistrées se retrouvent dans <strong>Bibliothèque fiches</strong>.
   </p>
+
+  <h2 id="parametres">Catégories et points de vente</h2>
+  <p>
+    Les catégories classent vos fiches dans la bibliothèque et sur les fiches imprimées ; elles sont
+    regroupées par point de vente. À votre premier accès, la fenêtre « Organiser vos fiches » vous
+    propose un point de départ :
+  </p>
+  <ul>
+    <li><strong>Un seul point de vente</strong> : choisissez votre type d'établissement (restaurant,
+      pizzeria, crêperie, snack et vente à emporter, pâtisserie et boulangerie, bar et café) ; ses
+      bases et sa carte sont créées ensemble.</li>
+    <li><strong>Plusieurs points de vente</strong> : donnez un nom et un type à chacun (par exemple
+      « Restaurant » et « Snack-bar »). Les bases de tous les points de vente sont regroupées dans
+      « Commun », la carte de chacun dans son propre groupe.</li>
+    <li><strong>Je créerai mes catégories moi-même</strong> : aucune catégorie au départ.</li>
+  </ul>
+  <p>
+    Ensuite, tout se gère dans <strong>Paramètres</strong> (propriétaire et administrateurs) : nom de
+    l'établissement, points de vente et catégories à ajouter, renommer, réordonner (↑ ↓), déplacer
+    d'un point de vente à l'autre ou supprimer.
+  </p>
+  <ul>
+    <li>Renommer une catégorie met à jour toutes les fiches qui l'utilisent.</li>
+    <li>Une catégorie utilisée par des fiches ne se supprime qu'après avoir choisi où les déplacer
+      (une autre catégorie, ou « Sans catégorie »).</li>
+    <li>Un point de vente ne se supprime que vide : déplacez ou supprimez d'abord ses catégories.</li>
+  </ul>
 
   <h2 id="food-cost">Lire le food cost</h2>
   <p>

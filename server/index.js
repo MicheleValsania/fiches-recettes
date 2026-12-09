@@ -13,6 +13,7 @@ import {
   recordPriceChange,
 } from "./prices.js";
 import { seedExample } from "./exampleData.js";
+import { createSitesForCategories, ensureCategorySchema, registerCategoryRoutes } from "./categories.js";
 import { MAX_SERVICE_CODE_UPDATES, applyServiceCodeUpdates, readServiceCatalog } from "./catalogLinks.js";
 
 const app = express();
@@ -239,7 +240,7 @@ route("post", "/api/auth/register", async (req, res) => {
        VALUES ($1, $2, 'owner')`,
       [newTenantId, userId]
     );
-    await seedCategories(client, newTenantId);
+    // Pas de catégories à l'inscription : l'établissement choisit un modèle au premier accès.
     await seedExample(client, newTenantId);
     await client.query("COMMIT");
   } catch (error) {
@@ -505,6 +506,7 @@ async function bootstrapSchema() {
 
     await ensurePriceHistorySchema(client);
     await seedCategories(client, defaultTenantId);
+    await ensureCategorySchema(client);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
@@ -520,11 +522,11 @@ async function seedCategories(client, targetTenantId) {
       ($1, 'base', 'Base', 'commun', 1),
       ($1, 'base_dessert', 'Base dessert', 'commun', 2),
       ($1, 'sauce', 'Sauce', 'commun', 3),
-      ($1, 'entree', 'Entree', 'ristorante', 10),
-      ($1, 'plat_pates', 'Pates & Risotto', 'ristorante', 11),
+      ($1, 'entree', 'Entrée', 'ristorante', 10),
+      ($1, 'plat_pates', 'Pâtes & risotto', 'ristorante', 11),
       ($1, 'plat_poisson', 'Poisson', 'ristorante', 12),
       ($1, 'plat_viande', 'Viande', 'ristorante', 13),
-      ($1, 'plat_vegetarien', 'Vegetarien', 'ristorante', 14),
+      ($1, 'plat_vegetarien', 'Végétarien', 'ristorante', 14),
       ($1, 'pizza', 'Pizza', 'ristorante', 15),
       ($1, 'dessert', 'Dessert', 'ristorante', 16),
       ($1, 'accompagnement', 'Accompagnement', 'ristorante', 17),
@@ -535,7 +537,7 @@ async function seedCategories(client, targetTenantId) {
       ($1, 'snack_assiette', 'Assiette', 'snack_bar', 24),
       ($1, 'snack_salade_bowl', 'Salade & Bowl', 'snack_bar', 25),
       ($1, 'snack_dessert', 'Dessert snack', 'snack_bar', 26),
-      ($1, 'snack_petit_dejeuner', 'Petit dejeuner', 'snack_bar', 27),
+      ($1, 'snack_petit_dejeuner', 'Petit-déjeuner', 'snack_bar', 27),
       ($1, 'snack_patate', 'Patate', 'snack_bar', 28)
      ON CONFLICT (tenant_id, id) DO NOTHING`,
     [targetTenantId]
@@ -578,6 +580,7 @@ route("get", "/api/categories", async (req, res) => {
     SELECT id,
            display_name AS "displayName",
            point_vente AS "pointVente",
+           point_vente AS "siteId",
            sort_order AS "sortOrder"
     FROM categories
     WHERE tenant_id = $1
@@ -587,6 +590,8 @@ route("get", "/api/categories", async (req, res) => {
   );
   res.json(rows);
 });
+
+registerCategoryRoutes({ route, pool, tenantId });
 
 // Étapes de « Premiers pas » (src/components/OnboardingHub.tsx, ONBOARDING_STEP_IDS).
 const onboardingStepIds = new Set(["example", "supplier", "products", "fiche", "link", "foodcost", "export", "guide"]);
@@ -682,6 +687,7 @@ if (allowDbReset) {
       await client.query("DELETE FROM suppliers WHERE tenant_id = $1", [targetTenantId]);
       await client.query("DELETE FROM categories WHERE tenant_id = $1", [targetTenantId]);
       await seedCategories(client, targetTenantId);
+      await createSitesForCategories(client, targetTenantId);
       await client.query("COMMIT");
       res.json({ ok: true });
     } catch {

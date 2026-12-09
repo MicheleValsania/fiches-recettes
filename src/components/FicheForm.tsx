@@ -14,7 +14,7 @@ import { GuideLink, type GuideSection } from "./LegalLinks";
 /** En dessous, le rendement d'un ingrédient est signalé (le coût est divisé par ce %). */
 const LOW_YIELD_PCT = 30;
 import { localeByLang, t, type Lang } from "../i18n";
-import { listCategories, listFichesFromDb, type CategoryListItem, type FicheListItem } from "../utils/db";
+import { listCategories, listFichesFromDb, listSites, type CategoryListItem, type FicheListItem, type Site } from "../utils/db";
 import type { SubRecipeCost } from "../utils/subRecipeCosts";
 import {
   listSupplierProducts,
@@ -39,6 +39,8 @@ type Props = {
 };
 
 const QTY_UNITS: QtyUnit[] = ["kg", "g", "l", "cl", "ml", "pc"];
+/** Valeur du sélecteur pour un nom de catégorie qui n'existe plus dans les Paramètres. */
+const LEGACY_CATEGORY = "__legacy__";
 
 function optionalNumber(value: string): number | undefined {
   if (value.trim() === "") return undefined;
@@ -85,6 +87,7 @@ export default function FicheForm({
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [categories, setCategories] = useState<CategoryListItem[]>([]);
   const [categorySelectEnabled, setCategorySelectEnabled] = useState(false);
+  const [sites, setSites] = useState<Site[]>([]);
   const [productsBySupplier, setProductsBySupplier] = useState<Record<string, SupplierProduct[]>>({});
   const [priceDrafts, setPriceDrafts] = useState<Record<string, { unitPrice: string; unit: string }>>({});
   const [showAdvancedHaccp, setShowAdvancedHaccp] = useState(false);
@@ -122,6 +125,11 @@ export default function FicheForm({
 
   useEffect(() => {
     let active = true;
+    listSites()
+      .then((items) => {
+        if (active) setSites(items);
+      })
+      .catch(() => undefined);
     listCategories()
       .then((items) => {
         if (!active) return;
@@ -144,26 +152,26 @@ export default function FicheForm({
   }, []);
 
 
-  const categoriesByPointVente = useMemo(() => {
-    const byPoint: Record<"commun" | "ristorante" | "snack_bar", CategoryListItem[]> = {
-      commun: [],
-      ristorante: [],
-      snack_bar: [],
-    };
-    for (const item of categories) {
-      if (item.pointVente === "commun") byPoint.commun.push(item);
-      else if (item.pointVente === "ristorante") byPoint.ristorante.push(item);
-      else if (item.pointVente === "snack_bar") byPoint.snack_bar.push(item);
-    }
-    return byPoint;
-  }, [categories]);
+  // Groupes du sélecteur : un par point de vente, dans l'ordre des Paramètres.
+  const categoryGroups = useMemo(() => {
+    const groups = sites.map((site) => ({
+      site,
+      items: categories.filter((item) => (item.siteId ?? item.pointVente) === site.id),
+    }));
+    const orphans = categories.filter((item) => !sites.some((site) => site.id === (item.siteId ?? item.pointVente)));
+    if (orphans.length) groups.push({ site: { id: "", name: "", sortOrder: 999 }, items: orphans });
+    return groups.filter((group) => group.items.length > 0);
+  }, [categories, sites]);
 
-  const legacyCategoryValue = useMemo(() => {
-    const current = (fiche.category ?? "").trim();
-    if (!current) return "";
-    const known = categories.some((item) => item.displayName.toLowerCase() === current.toLowerCase());
-    return known ? "" : current;
-  }, [categories, fiche.category]);
+  // Catégorie de la fiche : par son id, sinon par son nom (fiches d'avant les ids).
+  const selectedCategory = useMemo(() => {
+    const byId = fiche.categoryId ? categories.find((item) => item.id === fiche.categoryId) : undefined;
+    if (byId) return byId;
+    const current = (fiche.category ?? "").trim().toLowerCase();
+    return current ? categories.find((item) => item.displayName.toLowerCase() === current) : undefined;
+  }, [categories, fiche.category, fiche.categoryId]);
+
+  const legacyCategoryValue = selectedCategory ? "" : (fiche.category ?? "").trim();
 
   const set = (patch: Partial<FicheTechnique>) => {
     onChange({ ...fiche, ...patch, updatedAt: new Date().toISOString() });
@@ -390,42 +398,28 @@ export default function FicheForm({
           {categorySelectEnabled ? (
             <select
               className="input"
-              value={fiche.category ?? ""}
-              onChange={(e) => set({ category: e.target.value })}
+              value={selectedCategory ? selectedCategory.id : legacyCategoryValue ? LEGACY_CATEGORY : ""}
+              onChange={(e) => {
+                const chosen = categories.find((item) => item.id === e.target.value);
+                if (chosen) set({ categoryId: chosen.id, category: chosen.displayName });
+                else if (!e.target.value) set({ categoryId: undefined, category: "" });
+              }}
             >
               <option value="">{t(lang, "form.categorySelectPlaceholder")}</option>
               {legacyCategoryValue ? (
-                <option value={legacyCategoryValue}>
+                <option value={LEGACY_CATEGORY}>
                   {t(lang, "form.categoryCurrentValue", { value: legacyCategoryValue })}
                 </option>
               ) : null}
-              {categoriesByPointVente.commun.length > 0 ? (
-                <optgroup label={t(lang, "form.categoryGroupCommon")}>
-                  {categoriesByPointVente.commun.map((item) => (
-                    <option key={item.id} value={item.displayName}>
+              {categoryGroups.map((group) => (
+                <optgroup key={group.site.id || "other"} label={group.site.name || t(lang, "form.categoryGroupOther")}>
+                  {group.items.map((item) => (
+                    <option key={item.id} value={item.id}>
                       {item.displayName}
                     </option>
                   ))}
                 </optgroup>
-              ) : null}
-              {categoriesByPointVente.ristorante.length > 0 ? (
-                <optgroup label={t(lang, "form.categoryGroupRistorante")}>
-                  {categoriesByPointVente.ristorante.map((item) => (
-                    <option key={item.id} value={item.displayName}>
-                      {item.displayName}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
-              {categoriesByPointVente.snack_bar.length > 0 ? (
-                <optgroup label={t(lang, "form.categoryGroupSnackBar")}>
-                  {categoriesByPointVente.snack_bar.map((item) => (
-                    <option key={item.id} value={item.displayName}>
-                      {item.displayName}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
+              ))}
             </select>
           ) : (
             <input

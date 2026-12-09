@@ -14,7 +14,7 @@ export const GUIDE_PATH = "/guide/";
 export const GUIDE_OPENED_EVENT = "fiches-recettes:guide-opened";
 const announceGuideOpened = () => window.dispatchEvent(new Event(GUIDE_OPENED_EVENT));
 
-export type GuideSection = "ordre" | "fournisseurs" | "csv" | "unites" | "fiche" | "food-cost" | "export" | "ia" | "aide";
+export type GuideSection = "ordre" | "fournisseurs" | "csv" | "unites" | "fiche" | "parametres" | "food-cost" | "export" | "ia" | "aide";
 
 /** Lien vers une section du guide, ouvert dans un nouvel onglet pour ne pas quitter la fiche. */
 export function GuideLink({ lang, section, className = "" }: { lang: Lang; section?: GuideSection; className?: string }) {

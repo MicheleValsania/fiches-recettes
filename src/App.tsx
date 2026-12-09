@@ -9,6 +9,8 @@ import PriceChangesPanel from "./components/PriceChangesPanel";
 import PriceHistory from "./components/PriceHistory";
 import FichePreview from "./components/FichePreview";
 import AuthPortal from "./components/AuthPortal";
+import CategorySetupModal from "./components/CategorySetupModal";
+import SettingsPage from "./components/SettingsPage";
 import LegalLinks, { GUIDE_OPENED_EVENT, GuideLink } from "./components/LegalLinks";
 import OnboardingHub, {
   type OnboardingState,
@@ -36,6 +38,8 @@ import {
   loadFicheFromDb,
   saveFicheToDb,
   type FicheListItem,
+  getSettings,
+  type Settings,
 } from "./utils/db";
 import { parseSupplierCsv, type SupplierCsvItem } from "./utils/csvImport";
 import { resolveSubRecipeCosts, type SubRecipeCost } from "./utils/subRecipeCosts";
@@ -262,7 +266,13 @@ export default function App() {
   const [dbBusy, setDbBusy] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const [importStatus, setImportStatus] = useState("");
-  const [view, setView] = useState<"editor" | "library" | "suppliers" | "supplierDetail" | "products">("editor");
+  const [view, setView] = useState<"editor" | "library" | "suppliers" | "supplierDetail" | "products" | "settings">(
+    "editor"
+  );
+  // Paramètres de l'établissement ; tant que les catégories ne sont pas choisies, la fenêtre
+  // « Organiser vos fiches » passe avant la visite guidée.
+  const [tenantSettings, setTenantSettings] = useState<Settings | null>(null);
+  const [categoriesVersion, setCategoriesVersion] = useState(0);
   const [library, setLibrary] = useState<FicheListItem[]>([]);
   const [libraryQuery, setLibraryQuery] = useState("");
   const [libraryCategoryQuery, setLibraryCategoryQuery] = useState("");
@@ -347,6 +357,24 @@ export default function App() {
   };
 
   const showEditorForTour = useCallback(() => setView("editor"), []);
+
+  useEffect(() => {
+    if (!apiSession) {
+      setTenantSettings(null);
+      return;
+    }
+    let active = true;
+    getSettings()
+      .then((settings) => {
+        if (active) setTenantSettings(settings);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [apiSession?.tenant.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const needsCategorySetup = Boolean(tenantSettings && !tenantSettings.categoriesSetupDone && tenantSettings.canManage);
 
   // Créé depuis la fiche : on le dit (jamais de création silencieuse) et Premiers pas suit.
   const onCatalogCreated = (event: { kind: "supplier" | "product" | "price"; name: string }) => {
@@ -1194,6 +1222,18 @@ export default function App() {
     }
   }
 
+  async function onOpenSettings() {
+    try {
+      setDbBusy(true);
+      const canLeave = await autoSaveBeforeLeave();
+      if (!canLeave) return;
+      setView("settings");
+      setDbStatus("");
+    } finally {
+      setDbBusy(false);
+    }
+  }
+
   async function onOpenProducts() {
     try {
       setDbBusy(true);
@@ -1736,6 +1776,16 @@ export default function App() {
             {t(lang, "app.products")}
           </button>
 
+          {tenantSettings?.canManage ? (
+            <button
+              className={`btn btn-outline nav-btn ${view === "settings" ? "nav-btn--active" : ""}`}
+              onClick={onOpenSettings}
+              disabled={dbBusy}
+            >
+              {t(lang, "app.settings")}
+            </button>
+          ) : null}
+
           {view === "editor" ? (
             <div className="fiche-actions">
               <button data-tour="save-fiche" className="btn btn-outline btn-fiche" onClick={onSaveDb} disabled={dbBusy}>
@@ -1810,7 +1860,7 @@ export default function App() {
           ) : null}
         </div>
 
-        {view !== "editor" ? (
+        {view !== "editor" && view !== "settings" ? (
           <div className="toolbar-hint">
             {t(lang, "app.mode")}:{" "}
             <span className="mode-pill">
@@ -1833,6 +1883,7 @@ export default function App() {
           <>
             <section className="editor" data-tour="fiche-editor">
               <FicheForm
+                key={categoriesVersion}
                 fiche={fiche}
                 lang={lang}
                 onChange={onFicheChange}
@@ -2050,6 +2101,17 @@ export default function App() {
               )}
             </div>
           </section>
+        ) : view === "settings" ? (
+          <SettingsPage
+            lang={lang}
+            onBack={() => {
+              setCategoriesVersion((value) => value + 1);
+              setView("editor");
+            }}
+            onNameChange={(name) =>
+              setApiSession((session) => (session ? { ...session, tenant: { ...session.tenant, name } } : session))
+            }
+          />
         ) : view === "products" ? (
           <section className="library">
             <div className="library-header">
@@ -2437,11 +2499,20 @@ export default function App() {
       </main>
       <LegalLinks lang={lang} className="app-legal no-print" />
     </div>
-      {onboardingLoaded ? (
+      {needsCategorySetup ? (
+        <CategorySetupModal
+          lang={lang}
+          onDone={() => {
+            setTenantSettings((current) => (current ? { ...current, categoriesSetupDone: true } : current));
+            setCategoriesVersion((value) => value + 1);
+          }}
+        />
+      ) : null}
+      {onboardingLoaded && !needsCategorySetup ? (
         <OnboardingHub
           lang={lang}
           progress={onboarding}
-          autoStart={Boolean(apiSession?.user) && !onboarding.tourSeen}
+          autoStart={Boolean(apiSession?.user) && !onboarding.tourSeen && !needsCategorySetup}
           onChange={updateOnboarding}
           onShowEditor={showEditorForTour}
         />

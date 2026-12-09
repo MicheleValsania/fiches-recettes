@@ -82,6 +82,8 @@ export type FicheTechnique = {
   id: string;
   title: string;
   category?: string;
+  /** Id de la catégorie (Paramètres) ; `category` en garde le nom pour l'aperçu et les exports. */
+  categoryId?: string;
   portions: number;
   /** Total quantity produced by the recipe (e.g. 5 l of stock). Used when the fiche is a sub-recipe. */
   batchYieldQty?: number;
