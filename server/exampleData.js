@@ -53,7 +53,8 @@ export async function seedExample(client, tenantId) {
   const fiche = {
     id: crypto.randomUUID(),
     title: "Crème mascarpone (exemple)",
-    category: "Base dessert",
+    // Sans catégorie : l'établissement choisit ses catégories au premier accès.
+    category: "",
     portions: 6,
     allergens: ["Lait", "Œufs"],
     equipment: ["Batteur", "Poche à douille"],

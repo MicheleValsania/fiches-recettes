@@ -25,7 +25,7 @@ test(
 
     const list = (await request(baseUrl, "/api/fiches", { token })).payload;
     assert.equal(list.length, 1);
-    assert.equal(list[0].category, "Base dessert");
+    assert.equal(list[0].category, "");
     const fiche = (await request(baseUrl, `/api/fiches/${list[0].id}`, { token })).payload;
     const ids = new Set(products.map((item) => item.id));
     assert.ok(fiche.ingredients.every((ingredient) => ids.has(ingredient.supplierProductId)));

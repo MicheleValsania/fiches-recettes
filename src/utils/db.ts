@@ -27,7 +27,9 @@ export type FicheListItem = {
 export type CategoryListItem = {
   id: string;
   displayName: string;
+  /** Point de vente (site) de la catégorie. */
   pointVente: string;
+  siteId?: string;
   sortOrder: number;
 };
 
@@ -51,3 +53,53 @@ export async function listCategories(): Promise<CategoryListItem[]> {
     return [];
   }
 }
+
+// --- Points de vente, catégories et paramètres de l'établissement ---
+
+export type Site = { id: string; name: string; sortOrder: number };
+export type Settings = { name: string; categoriesSetupDone: boolean; canManage: boolean };
+export type CategoryTemplate = { id: string; name: string; description: string; bases: string[]; carte: string[] };
+
+/** Erreur d'API avec son code (« duplicate_name », « category_in_use »…) et ses détails. */
+export class ApiError extends Error {
+  code: string;
+  details: Record<string, unknown>;
+  constructor(code: string, details: Record<string, unknown> = {}) {
+    super(code);
+    this.code = code;
+    this.details = details;
+  }
+}
+
+async function sendJson<T>(path: string, method: string, body?: unknown): Promise<T> {
+  const res = await apiFetch(`${API_BASE}${path}`, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(String(payload?.error || res.status), payload ?? {});
+  return payload as T;
+}
+
+export const getSettings = () => sendJson<Settings>("/settings", "GET");
+export const updateSettings = (name: string) => sendJson<{ name: string }>("/settings", "PATCH", { name });
+export const listSites = () => sendJson<Site[]>("/sites", "GET");
+export const createSite = (name: string) => sendJson<Site>("/sites", "POST", { name });
+export const updateSite = (id: string, changes: Partial<Pick<Site, "name" | "sortOrder">>) =>
+  sendJson<Site>(`/sites/${encodeURIComponent(id)}`, "PATCH", changes);
+export const deleteSite = (id: string) => sendJson<{ ok: true }>(`/sites/${encodeURIComponent(id)}`, "DELETE");
+export const createCategory = (name: string, siteId: string) =>
+  sendJson<CategoryListItem>("/categories", "POST", { name, siteId });
+export const updateCategory = (id: string, changes: { name?: string; siteId?: string; sortOrder?: number }) =>
+  sendJson<CategoryListItem & { fichesUpdated: number }>(`/categories/${encodeURIComponent(id)}`, "PATCH", changes);
+/** moveTo : id d'une autre catégorie, « none » pour laisser les fiches sans catégorie. */
+export const deleteCategory = (id: string, moveTo?: string) =>
+  sendJson<{ ok: true; fichesMoved: number }>(
+    `/categories/${encodeURIComponent(id)}${moveTo ? `?moveTo=${encodeURIComponent(moveTo)}` : ""}`,
+    "DELETE"
+  );
+export const listCategoryTemplates = (lang: string) =>
+  sendJson<CategoryTemplate[]>(`/category-templates?lang=${encodeURIComponent(lang)}`, "GET");
+export const setupCategories = (lang: string, sites: Array<{ name?: string; template: string }>) =>
+  sendJson<{ ok: true }>("/categories/setup", "POST", { lang, sites });
