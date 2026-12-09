@@ -1830,3 +1830,5 @@
 .settings-categories { list-style: none; margin: 10px 0; padding: 0 0 0 18px; display: grid; gap: 6px; }
 .settings-new-site { margin-top: 16px; }
 .settings-message { margin: 10px 0 0; font-size: 13px; }
+
+.password-form { display: grid; gap: 12px; }

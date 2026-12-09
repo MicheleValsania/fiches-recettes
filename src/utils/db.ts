@@ -103,3 +103,7 @@ export const listCategoryTemplates = (lang: string) =>
   sendJson<CategoryTemplate[]>(`/category-templates?lang=${encodeURIComponent(lang)}`, "GET");
 export const setupCategories = (lang: string, sites: Array<{ name?: string; template: string }>) =>
   sendJson<{ ok: true }>("/categories/setup", "POST", { lang, sites });
+
+/** Change le mot de passe du compte connecté (codes d'erreur : invalid_current_password…). */
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  sendJson<{ ok: true }>("/account/password", "POST", { currentPassword, newPassword });

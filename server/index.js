@@ -274,7 +274,12 @@ app.use("/api", asyncRoute(async (req, res, next) => {
   }
   const authContext = await resolveRequestAuth(req);
   if (authContext) {
-    if (authContext.role === "viewer" && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    // Lecture seule, sauf pour changer son propre mot de passe.
+    if (
+      authContext.role === "viewer" &&
+      !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
+      req.path !== "/account/password"
+    ) {
       res.status(403).json({ ok: false, error: "read_only" });
       return;
     }
@@ -589,6 +594,43 @@ route("get", "/api/categories", async (req, res) => {
     [tenantId(req)]
   );
   res.json(rows);
+});
+
+// Changement de mot de passe par l'utilisateur connecté, avec son mot de passe actuel.
+// Les sessions déjà ouvertes restent valables jusqu'à leur expiration (jetons sans état).
+route("post", "/api/account/password", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const userId = req.auth?.userId;
+  if (!userId) {
+    res.status(400).json({ ok: false, error: "no_personal_account" });
+    return;
+  }
+  const clientKey = `password:${userId}`;
+  const block = loginAttempts.isBlocked(clientKey);
+  if (block.blocked) {
+    res.set("Retry-After", String(block.retryAfterSeconds));
+    res.status(429).json({ ok: false, error: "too_many_attempts" });
+    return;
+  }
+  const currentPassword = String(req.body?.currentPassword || "");
+  const newPassword = String(req.body?.newPassword || "");
+  if (newPassword.length < 12 || newPassword.length > 200) {
+    res.status(400).json({ ok: false, error: "password_too_short" });
+    return;
+  }
+  if (newPassword === currentPassword) {
+    res.status(400).json({ ok: false, error: "password_unchanged" });
+    return;
+  }
+  const { rows } = await pool.query("SELECT password_hash FROM app_users WHERE id = $1", [userId]);
+  if (!rows[0] || !(await verifyPassword(currentPassword, rows[0].password_hash))) {
+    loginAttempts.recordFailure(clientKey);
+    res.status(403).json({ ok: false, error: "invalid_current_password" });
+    return;
+  }
+  loginAttempts.reset(clientKey);
+  await pool.query("UPDATE app_users SET password_hash = $2 WHERE id = $1", [userId, await hashPassword(newPassword)]);
+  res.json({ ok: true });
 });
 
 registerCategoryRoutes({ route, pool, tenantId });

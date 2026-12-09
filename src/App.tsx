@@ -10,6 +10,7 @@ import PriceHistory from "./components/PriceHistory";
 import FichePreview from "./components/FichePreview";
 import AuthPortal from "./components/AuthPortal";
 import CategorySetupModal from "./components/CategorySetupModal";
+import PasswordDialog from "./components/PasswordDialog";
 import SettingsPage from "./components/SettingsPage";
 import LegalLinks, { GUIDE_OPENED_EVENT, GuideLink } from "./components/LegalLinks";
 import OnboardingHub, {
@@ -273,6 +274,7 @@ export default function App() {
   // « Organiser vos fiches » passe avant la visite guidée.
   const [tenantSettings, setTenantSettings] = useState<Settings | null>(null);
   const [categoriesVersion, setCategoriesVersion] = useState(0);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [library, setLibrary] = useState<FicheListItem[]>([]);
   const [libraryQuery, setLibraryQuery] = useState("");
   const [libraryCategoryQuery, setLibraryCategoryQuery] = useState("");
@@ -1730,6 +1732,11 @@ export default function App() {
             >
               {t(lang, "help.ask")}
             </a>
+            {apiSession?.user ? (
+              <button className="btn btn-ghost" type="button" onClick={() => setPasswordOpen(true)}>
+                {t(lang, "app.password")}
+              </button>
+            ) : null}
             <button className="btn btn-outline" onClick={onLogout} title={apiSession?.tenant.name || ""}>
               {t(lang, "app.logout")}
             </button>
@@ -2499,6 +2506,7 @@ export default function App() {
       </main>
       <LegalLinks lang={lang} className="app-legal no-print" />
     </div>
+      {passwordOpen ? <PasswordDialog lang={lang} onClose={() => setPasswordOpen(false)} /> : null}
       {needsCategorySetup ? (
         <CategorySetupModal
           lang={lang}
