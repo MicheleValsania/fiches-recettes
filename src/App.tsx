@@ -24,6 +24,7 @@ import type { LibrarySort } from "./utils/library";
 import { SupplierDetailPage } from "./components/SupplierDetailPage";
 import { EMPTY_NEW_PRODUCT, productEditFrom, type NewProductDraft, type ProductEdit } from "./utils/productEdits";
 import { downloadBlob, downloadJson, readJsonFile, safeFilename } from "./utils/exporters";
+import { importSupplierCsvItems, readFileText } from "./utils/supplierCsvImport";
 import { buildExportEnvelopeV11 } from "./utils/exportV11";
 import { exportElementToA4Pdf, exportSupplierOrderListPdf, renderElementToA4PdfBlob } from "./utils/pdf";
 import { createZipBlob } from "./utils/zip";
@@ -36,7 +37,7 @@ import {
   type ApiSession,
   type ApiAuthOptions,
 } from "./utils/apiBase";
-import { looksSimilar, normalizeName } from "./utils/nameMatch";
+import { normalizeName } from "./utils/nameMatch";
 import { clearSessionData, onboardingKey, purgeLegacyDraft, readDraft, writeDraft } from "./utils/localDraft";
 import {
   deleteFicheFromDb,
@@ -789,19 +790,6 @@ export default function App() {
 
   const normalize = normalizeName;
 
-  const readFileText = async (file: File) => {
-    const buffer = await file.arrayBuffer();
-    const utf8 = new TextDecoder("utf-8").decode(buffer);
-    if (/[\u00c3\u00c2\uFFFD]/.test(utf8)) {
-      try {
-        return new TextDecoder("windows-1252").decode(buffer);
-      } catch {
-        return utf8;
-      }
-    }
-    return utf8;
-  };
-
   async function onImportSupplierCsv(files: FileList | null) {
     if (!files || files.length === 0) return;
 
@@ -810,214 +798,24 @@ export default function App() {
       setImportStatus(t(lang, "status.importRunning"));
       setDbStatus("");
 
-      const existingSuppliers = await listSuppliers();
-      const suppliersByKey = new Map<string, Supplier>();
-      for (const s of existingSuppliers) {
-        suppliersByKey.set(normalize(s.name), s);
-      }
-
-      const allItems: SupplierCsvItem[] = [];
-      for (const file of Array.from(files)) {
-        const text = await readFileText(file);
-        allItems.push(...parseSupplierCsv(text));
-      }
-
-      if (allItems.length === 0) {
+      const rows: SupplierCsvItem[] = [];
+      for (const file of Array.from(files)) rows.push(...parseSupplierCsv(await readFileText(file)));
+      if (rows.length === 0) {
         setImportStatus(t(lang, "status.importNoValidRows"));
         return;
       }
 
-      const deduped = new Map<string, SupplierCsvItem>();
-      for (const item of allItems) {
-        const key = `${normalize(item.supplier)}::${normalize(item.product)}`;
-        const previous = deduped.get(key);
-        if (!previous) {
-          deduped.set(key, item);
-          continue;
-        }
-        deduped.set(key, {
-          supplier: previous.supplier,
-          product: previous.product,
-          supplierCode: item.supplierCode ?? previous.supplierCode,
-          sourcePrice: item.sourcePrice ?? previous.sourcePrice,
-          sourceUnit: item.sourceUnit ?? previous.sourceUnit,
-          unitPrice: item.unitPrice ?? previous.unitPrice,
-          unit: item.unit ?? previous.unit,
-        });
-      }
-      const uniqueItems = Array.from(deduped.values());
-
-      const uniqueSuppliers = Array.from(
-        new Set(uniqueItems.map((item) => item.supplier.trim()).filter(Boolean))
+      const result = await importSupplierCsvItems(
+        rows,
+        {
+          listSuppliers,
+          listSupplierProducts,
+          upsertSupplier,
+          upsertSupplierProduct,
+          confirm: (message) => window.confirm(message),
+        },
+        lang
       );
-
-      const supplierImportCount = new Map<string, number>();
-      for (const item of uniqueItems) {
-        const key = normalize(item.supplier);
-        supplierImportCount.set(key, (supplierImportCount.get(key) ?? 0) + 1);
-      }
-
-      const supplierMap = new Map<string, Supplier>();
-      const supplierChoice = new Map<string, Supplier | null>();
-      let supplierApplyAll: boolean | null = null;
-      let supplierApplyAllLabel = "";
-
-      for (const name of uniqueSuppliers) {
-        const key = normalize(name);
-        const existing = suppliersByKey.get(key);
-        if (existing) {
-          supplierMap.set(key, existing);
-          continue;
-        }
-
-        let similar: Supplier | null = null;
-        for (const candidate of existingSuppliers) {
-          if (looksSimilar(name, candidate.name, "supplier")) {
-            similar = candidate;
-            break;
-          }
-        }
-
-        if (similar) {
-          if (!supplierChoice.has(key)) {
-            let useExisting: boolean;
-            if (supplierApplyAll !== null) {
-              useExisting = supplierApplyAll;
-            } else {
-              const count = supplierImportCount.get(key) ?? 0;
-              useExisting = window.confirm(
-                t(lang, "confirm.importSupplierSimilar", {
-                  existing: similar.name,
-                  incoming: name,
-                  count,
-                })
-              );
-              const applyAll = window.confirm(
-                t(lang, "confirm.importSupplierApplyAll")
-              );
-              if (applyAll) {
-                supplierApplyAll = useExisting;
-                supplierApplyAllLabel = useExisting
-                  ? t(lang, "status.importSupplierUseExistingAll")
-                  : t(lang, "status.importSupplierCreateAll");
-              }
-            }
-            supplierChoice.set(key, useExisting ? similar : null);
-          }
-          const chosen = supplierChoice.get(key);
-          if (chosen) {
-            supplierMap.set(key, chosen);
-            continue;
-          }
-        }
-
-        const created = await upsertSupplier(name);
-        supplierMap.set(key, created);
-        supplierMap.set(normalize(created.name), created);
-      }
-
-      const productsCache = new Map<string, SupplierProduct[]>();
-      const productChoice = new Map<string, { useExisting: boolean; existingName?: string }>();
-      let productApplyAll: boolean | null = null;
-      let productApplyAllLabel = "";
-
-      let imported = 0;
-      for (const item of uniqueItems) {
-        const supplierKey = normalize(item.supplier);
-        const supplier = supplierMap.get(supplierKey);
-        if (!supplier) continue;
-
-        if (!productsCache.has(supplier.id)) {
-          const products = await listSupplierProducts(supplier.id);
-          productsCache.set(supplier.id, products);
-        }
-
-        const existingProducts = productsCache.get(supplier.id) || [];
-        const productKey = normalize(item.product);
-        const existingProduct = existingProducts.find((p) => normalize(p.name) === productKey);
-
-        let productNameToUse = item.product;
-        if (existingProduct && existingProduct.name !== item.product) {
-          // Case-insensitive exact match: merge automatically
-          productNameToUse = existingProduct.name;
-        } else {
-          let similarProduct: SupplierProduct | undefined;
-          for (const p of existingProducts) {
-            if (looksSimilar(item.product, p.name, "product")) {
-              similarProduct = p;
-              break;
-            }
-          }
-
-          if (similarProduct) {
-            const choiceKey = `${supplier.id}::${productKey}`;
-            if (!productChoice.has(choiceKey)) {
-              let useExisting: boolean;
-              if (productApplyAll !== null) {
-                useExisting = productApplyAll;
-              } else {
-                useExisting = window.confirm(
-                  t(lang, "confirm.importProductSimilar", {
-                    supplier: supplier.name,
-                    existing: similarProduct.name,
-                    incoming: item.product,
-                    price: item.unitPrice ?? "-",
-                    unit: item.unit ?? "",
-                  })
-                );
-                const applyAll = window.confirm(
-                  t(lang, "confirm.importProductApplyAll")
-                );
-                if (applyAll) {
-                  productApplyAll = useExisting;
-                  productApplyAllLabel = useExisting
-                    ? t(lang, "status.importProductUpdateAll")
-                    : t(lang, "status.importProductCreateAll");
-                }
-              }
-              productChoice.set(choiceKey, {
-                useExisting,
-                existingName: similarProduct.name,
-              });
-            }
-            const choice = productChoice.get(choiceKey);
-            if (choice?.useExisting && choice.existingName) {
-              productNameToUse = choice.existingName;
-            }
-          }
-        }
-
-        const existingByName = existingProducts.find(
-          (p) => normalize(p.name) === normalize(productNameToUse)
-        );
-        const supplierCode = item.supplierCode ?? existingByName?.supplierCode ?? null;
-        const sourcePrice = item.sourcePrice ?? (existingByName?.sourcePrice == null
-          ? null
-          : Number(existingByName.sourcePrice));
-        const sourceUnit = item.sourceUnit ?? existingByName?.sourceUnit ?? null;
-        const unitPrice = item.unitPrice ?? (existingByName?.unitPrice == null
-          ? null
-          : Number(existingByName.unitPrice));
-        const unit = item.unit ?? existingByName?.unit ?? null;
-
-        const created = await upsertSupplierProduct(
-          supplier.id,
-          productNameToUse,
-          supplierCode,
-          sourcePrice,
-          sourceUnit,
-          unitPrice,
-          unit,
-          "csv"
-        );
-        if (created && productsCache.has(supplier.id)) {
-          const list = productsCache.get(supplier.id) || [];
-          const next = list.filter((p) => p.id !== created.id);
-          next.push(created);
-          productsCache.set(supplier.id, next);
-        }
-        imported += 1;
-      }
 
       const updatedSuppliers = await listSuppliers();
       setSuppliers(updatedSuppliers);
@@ -1030,15 +828,13 @@ export default function App() {
         }
       }
 
-      const extraNotes = [supplierApplyAllLabel, productApplyAllLabel].filter(Boolean).join(" ");
-      const suffix = extraNotes ? ` ${extraNotes}` : "";
-      if (uniqueSuppliers.length > 0) completeOnboardingStep("supplier");
-      if (imported > 0) completeOnboardingStep("products");
+      if (result.suppliers > 0) completeOnboardingStep("supplier");
+      if (result.imported > 0) completeOnboardingStep("products");
       setImportStatus(
         t(lang, "status.importDone", {
-          imported,
-          suppliers: uniqueSuppliers.length,
-          suffix,
+          imported: result.imported,
+          suppliers: result.suppliers,
+          suffix: result.notes ? ` ${result.notes}` : "",
         })
       );
     } catch {
