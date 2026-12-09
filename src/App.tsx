@@ -5,14 +5,13 @@ import "./print.css";
 
 import type { FicheTechnique, IngredientLine } from "./types/fiche";
 import FicheForm from "./components/FicheForm";
-import PriceHistory from "./components/PriceHistory";
 import FichePreview from "./components/FichePreview";
 import AuthPortal from "./components/AuthPortal";
 import CategorySetupModal from "./components/CategorySetupModal";
 import MergeDialog from "./components/MergeDialog";
 import PasswordDialog from "./components/PasswordDialog";
 import SettingsPage from "./components/SettingsPage";
-import LegalLinks, { GUIDE_OPENED_EVENT, GuideLink } from "./components/LegalLinks";
+import LegalLinks, { GUIDE_OPENED_EVENT } from "./components/LegalLinks";
 import OnboardingHub, {
   type OnboardingState,
   type OnboardingStepId,
@@ -22,6 +21,8 @@ import { ProductsPage, type ProductIndexItem } from "./components/ProductsPage";
 import { SuppliersPage } from "./components/SuppliersPage";
 import { LibraryPage } from "./components/LibraryPage";
 import type { LibrarySort } from "./utils/library";
+import { SupplierDetailPage } from "./components/SupplierDetailPage";
+import { EMPTY_NEW_PRODUCT, productEditFrom, type NewProductDraft, type ProductEdit } from "./utils/productEdits";
 import { downloadBlob, downloadJson, readJsonFile, safeFilename } from "./utils/exporters";
 import { buildExportEnvelopeV11 } from "./utils/exportV11";
 import { exportElementToA4Pdf, exportSupplierOrderListPdf, renderElementToA4PdfBlob } from "./utils/pdf";
@@ -294,20 +295,10 @@ export default function App() {
   const [supplierQuery, setSupplierQuery] = useState("");
   const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null);
   const [supplierProducts, setSupplierProducts] = useState<SupplierProduct[]>([]);
-  const [supplierProductEdits, setSupplierProductEdits] = useState<
-    Record<
-      string,
-      { name: string; supplierCode: string; sourcePrice: string; sourceUnit: string; unitPrice: string; unit: string }
-    >
-  >({});
+  const [supplierProductEdits, setSupplierProductEdits] = useState<Record<string, ProductEdit>>({});
   const [newSupplierName, setNewSupplierName] = useState("");
   const [supplierNameEdit, setSupplierNameEdit] = useState("");
-  const [newProductName, setNewProductName] = useState("");
-  const [newProductCode, setNewProductCode] = useState("");
-  const [newProductSourcePrice, setNewProductSourcePrice] = useState("");
-  const [newProductSourceUnit, setNewProductSourceUnit] = useState("");
-  const [newProductPrice, setNewProductPrice] = useState("");
-  const [newProductUnit, setNewProductUnit] = useState("");
+  const [newProduct, setNewProduct] = useState<NewProductDraft>(EMPTY_NEW_PRODUCT);
   const [supplierProductQuery, setSupplierProductQuery] = useState("");
   const [allProducts, setAllProducts] = useState<ProductIndexItem[]>([]);
   const [priceIndex, setPriceIndex] = useState<PriceIndex>({ byProductId: {}, bySupplierKey: {} });
@@ -1261,27 +1252,8 @@ export default function App() {
       setSelectedSupplier(supplier);
       setSupplierNameEdit(supplier.name);
       setSupplierProducts(items);
-        setSupplierProductEdits(
-          Object.fromEntries(
-            items.map((p) => [
-              p.id,
-            {
-              name: p.name,
-              supplierCode: p.supplierCode ?? "",
-              sourcePrice: p.sourcePrice == null ? "" : String(p.sourcePrice),
-              sourceUnit: p.sourceUnit ?? "",
-              unitPrice: p.unitPrice == null ? "" : String(p.unitPrice),
-              unit: p.unit ?? "",
-            },
-            ])
-          )
-        );
-        setNewProductName("");
-        setNewProductCode("");
-        setNewProductSourcePrice("");
-        setNewProductSourceUnit("");
-        setNewProductPrice("");
-        setNewProductUnit("");
+        setSupplierProductEdits(Object.fromEntries(items.map((p) => [p.id, productEditFrom(p)])));
+        setNewProduct(EMPTY_NEW_PRODUCT);
         setSupplierProductQuery("");
         setView("supplierDetail");
       } catch {
@@ -1373,13 +1345,13 @@ export default function App() {
 
   async function onAddSupplierProduct() {
     if (!selectedSupplier) return;
-    const name = newProductName.trim();
+    const name = newProduct.name.trim();
     if (!name) return;
-    const supplierCode = newProductCode.trim() || null;
-    const sourcePrice = newProductSourcePrice === "" ? null : Number(newProductSourcePrice);
-    const sourceUnit = newProductSourceUnit || null;
-    const unitPrice = newProductPrice === "" ? null : Number(newProductPrice);
-    const unit = newProductUnit || null;
+    const supplierCode = newProduct.code.trim() || null;
+    const sourcePrice = newProduct.sourcePrice === "" ? null : Number(newProduct.sourcePrice);
+    const sourceUnit = newProduct.sourceUnit || null;
+    const unitPrice = newProduct.price === "" ? null : Number(newProduct.price);
+    const unit = newProduct.unit || null;
     try {
       setDbBusy(true);
       const created = await upsertSupplierProduct(
@@ -1393,23 +1365,8 @@ export default function App() {
       );
       setSupplierProducts((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
       if (created.unitPrice != null) completeOnboardingStep("products");
-      setSupplierProductEdits((prev) => ({
-        ...prev,
-        [created.id]: {
-          name: created.name,
-          supplierCode: created.supplierCode ?? "",
-          sourcePrice: created.sourcePrice == null ? "" : String(created.sourcePrice),
-          sourceUnit: created.sourceUnit ?? "",
-          unitPrice: created.unitPrice == null ? "" : String(created.unitPrice),
-          unit: created.unit ?? "",
-        },
-      }));
-      setNewProductName("");
-      setNewProductCode("");
-      setNewProductSourcePrice("");
-      setNewProductSourceUnit("");
-      setNewProductPrice("");
-      setNewProductUnit("");
+      setSupplierProductEdits((prev) => ({ ...prev, [created.id]: productEditFrom(created) }));
+      setNewProduct(EMPTY_NEW_PRODUCT);
     } catch {
       setDbStatus(t(lang, "status.productSaveError"));
     } finally {
@@ -1442,16 +1399,10 @@ export default function App() {
           .map((p) => (p.id === productId ? updated : p))
           .sort((a, b) => a.name.localeCompare(b.name))
       );
+      // Le nom en cours de saisie n'est pas écrasé : il s'enregistre à part.
       setSupplierProductEdits((prev) => ({
         ...prev,
-        [productId]: {
-          name: prev[productId]?.name ?? updated.name,
-          supplierCode: updated.supplierCode ?? "",
-          sourcePrice: updated.sourcePrice == null ? "" : String(updated.sourcePrice),
-          sourceUnit: updated.sourceUnit ?? "",
-          unitPrice: updated.unitPrice == null ? "" : String(updated.unitPrice),
-          unit: updated.unit ?? "",
-        },
+        [productId]: { ...productEditFrom(updated), name: prev[productId]?.name ?? updated.name },
       }));
       await rebuildPriceIndex(fiche.ingredients);
       setDbStatus(t(lang, "status.productPriceUpdated"));
@@ -1544,17 +1495,7 @@ export default function App() {
           .map((p) => (p.id === productId ? updated : p))
           .sort((a, b) => a.name.localeCompare(b.name))
       );
-      setSupplierProductEdits((prev) => ({
-        ...prev,
-        [productId]: {
-          name: updated.name,
-          supplierCode: updated.supplierCode ?? "",
-          sourcePrice: updated.sourcePrice == null ? "" : String(updated.sourcePrice),
-          sourceUnit: updated.sourceUnit ?? "",
-          unitPrice: updated.unitPrice == null ? "" : String(updated.unitPrice),
-          unit: updated.unit ?? "",
-        },
-      }));
+      setSupplierProductEdits((prev) => ({ ...prev, [productId]: productEditFrom(updated) }));
       await rebuildPriceIndex(fiche.ingredients);
       setDbStatus(t(lang, "status.productRenamed"));
     } catch (err) {
@@ -1576,11 +1517,6 @@ export default function App() {
     }
   }
 
-  const filteredSupplierProducts = useMemo(() => {
-    const q = supplierProductQuery.trim().toLowerCase();
-    if (!q) return supplierProducts;
-    return supplierProducts.filter((p) => p.name.toLowerCase().includes(q));
-  }, [supplierProducts, supplierProductQuery]);
 
   const locale = localeByLang[lang];
   const langFlag: Record<Lang, string> = { it: "IT", fr: "FR", en: "EN" };
@@ -1944,349 +1880,33 @@ export default function App() {
             onBack={() => setView("editor")}
           />
         ) : (
-          <section className="library">
-            <div className="library-header">
-              <div>
-                <h2 className="section-title">{t(lang, "app.sectionSupplierDetailTitle")}</h2>
-                <div className="supplier-title-row">
-                  <input
-                    className="input"
-                    value={supplierNameEdit}
-                    onChange={(e) => setSupplierNameEdit(e.target.value)}
-                    onBlur={() => onRenameSupplier(supplierNameEdit)}
-                    placeholder={t(lang, "app.supplierNamePlaceholder")}
-                    disabled={dbBusy}
-                  />
-                  <button
-                    className="btn btn-outline"
-                    onClick={() => onRenameSupplier(supplierNameEdit)}
-                    disabled={dbBusy}
-                  >
-                    {t(lang, "app.saveName")}
-                  </button>
-                </div>
-              </div>
-              <div className="library-actions">
-                <input
-                  className="input"
-                  placeholder={t(lang, "app.searchProduct")}
-                  value={supplierProductQuery}
-                  ref={supplierProductsSearchRef}
-                  onChange={(e) => setSupplierProductQuery(e.target.value)}
-                />
-                <button className="btn btn-outline" onClick={onExportSupplierOrderPdf} disabled={dbBusy}>
-                  {t(lang, "app.exportSupplierOrderPdf")}
-                </button>
-                <button className="btn btn-outline" onClick={() => setView("suppliers")}>
-                  {t(lang, "app.backToSuppliers")}
-                </button>
-              </div>
-            </div>
-
-            <div className="supplier-add">
-              <input
-                className="input"
-                placeholder={t(lang, "app.supplierCodePlaceholder")}
-                value={newProductCode}
-                onChange={(e) => setNewProductCode(e.target.value)}
-              />
-              <input
-                className="input"
-                placeholder={t(lang, "app.productPlaceholder")}
-                value={newProductName}
-                onChange={(e) => setNewProductName(e.target.value)}
-              />
-              <input
-                className="input input-price"
-                type="number"
-                min={0}
-                step="0.01"
-                placeholder={t(lang, "app.originalPricePlaceholder")}
-                value={newProductSourcePrice}
-                onChange={(e) => setNewProductSourcePrice(e.target.value)}
-              />
-              <select
-                className="input input-unit"
-                value={newProductSourceUnit}
-                onChange={(e) => setNewProductSourceUnit(e.target.value)}
-              >
-                <option value="">{t(lang, "app.originalUnitLabel")}</option>
-                <option value="kg">EUR/kg</option>
-                <option value="g">EUR/g</option>
-                <option value="l">EUR/l</option>
-                <option value="ml">EUR/ml</option>
-                <option value="cl">EUR/cl</option>
-                <option value="pc">EUR/pz</option>
-              </select>
-              <input
-                className="input input-price"
-                type="number"
-                min={0}
-                step="0.01"
-                placeholder={t(lang, "app.unitPricePlaceholder")}
-                value={newProductPrice}
-                onChange={(e) => setNewProductPrice(e.target.value)}
-              />
-              <select
-                className="input input-unit"
-                value={newProductUnit}
-                onChange={(e) => setNewProductUnit(e.target.value)}
-              >
-                <option value="">{t(lang, "app.unitLabel")}</option>
-                <option value="kg">EUR/kg</option>
-                <option value="g">EUR/g</option>
-                <option value="l">EUR/l</option>
-                <option value="ml">EUR/ml</option>
-                <option value="cl">EUR/cl</option>
-                <option value="pc">EUR/pz</option>
-              </select>
-              <button className="btn btn-primary supplier-add-btn" onClick={onAddSupplierProduct} disabled={dbBusy}>
-                {t(lang, "app.addProduct")}
-              </button>
-            </div>
-            <p className="field-help">
-              {t(lang, "help.prices")} <GuideLink lang={lang} section="fournisseurs" />
-            </p>
-
-            {(() => {
-              const missingCodes = supplierProducts.filter((product) => !product.supplierCode?.trim()).length;
-              return missingCodes > 0 ? (
-                <div className="toolbar-hint missing-codes-hint">
-                  {t(lang, "app.missingSupplierCodes", { count: missingCodes })}
-                </div>
-              ) : null;
-            })()}
-
-            <div className="library-list supplier-products-list">
-              {filteredSupplierProducts.length === 0 ? (
-                <div className="library-empty">{t(lang, "app.noSupplierProducts")}</div>
-              ) : (
-                filteredSupplierProducts.map((product) => (
-                  <div key={product.id} className="library-card supplier-product">
-                    <input
-                        className={`input ${product.supplierCode?.trim() ? "" : "input-missing-code"}`}
-                        value={supplierProductEdits[product.id]?.supplierCode ?? ""}
-                        onChange={(e) =>
-                          setSupplierProductEdits((prev) => ({
-                            ...prev,
-                            [product.id]: {
-                              name: prev[product.id]?.name ?? product.name,
-                              supplierCode: e.target.value,
-                              sourcePrice: prev[product.id]?.sourcePrice ?? "",
-                              sourceUnit: prev[product.id]?.sourceUnit ?? "",
-                              unitPrice: prev[product.id]?.unitPrice ?? "",
-                              unit: prev[product.id]?.unit ?? "",
-                            },
-                          }))
-                        }
-                        onBlur={() => {
-                          const edit = supplierProductEdits[product.id];
-                          const supplierCode = edit?.supplierCode?.trim() ? edit.supplierCode.trim() : null;
-                          const sourcePrice = edit?.sourcePrice === "" ? null : Number(edit?.sourcePrice);
-                          const sourceUnit = edit?.sourceUnit ? edit.sourceUnit : null;
-                          const price = edit?.unitPrice === "" ? null : Number(edit?.unitPrice);
-                          const unit = edit?.unit ? edit.unit : null;
-                          onUpdateSupplierProduct(product.id, supplierCode, sourcePrice, sourceUnit, price, unit);
-                        }}
-                        placeholder={t(lang, "app.supplierCodePlaceholder")}
-                      />
-                    <div className="supplier-product-row">
-                      <input
-                        className="input supplier-product-name-input"
-                        value={supplierProductEdits[product.id]?.name ?? product.name}
-                        onChange={(e) =>
-                          setSupplierProductEdits((prev) => ({
-                            ...prev,
-                            [product.id]: {
-                              name: e.target.value,
-                              supplierCode: prev[product.id]?.supplierCode ?? "",
-                              sourcePrice: prev[product.id]?.sourcePrice ?? "",
-                              sourceUnit: prev[product.id]?.sourceUnit ?? "",
-                              unitPrice: prev[product.id]?.unitPrice ?? "",
-                              unit: prev[product.id]?.unit ?? "",
-                            },
-                          }))
-                        }
-                        disabled={dbBusy}
-                      />
-                      <input
-                        className="input input-price"
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={supplierProductEdits[product.id]?.sourcePrice ?? ""}
-                        onChange={(e) =>
-                          setSupplierProductEdits((prev) => ({
-                            ...prev,
-                            [product.id]: {
-                              name: prev[product.id]?.name ?? product.name,
-                              supplierCode: prev[product.id]?.supplierCode ?? "",
-                              sourcePrice: e.target.value,
-                              sourceUnit: prev[product.id]?.sourceUnit ?? "",
-                              unitPrice: prev[product.id]?.unitPrice ?? "",
-                              unit: prev[product.id]?.unit ?? "",
-                            },
-                          }))
-                        }
-                        onBlur={() => {
-                          const edit = supplierProductEdits[product.id];
-                          const supplierCode = edit?.supplierCode?.trim() ? edit.supplierCode.trim() : null;
-                          const sourcePrice = edit?.sourcePrice === "" ? null : Number(edit?.sourcePrice);
-                          const sourceUnit = edit?.sourceUnit ? edit.sourceUnit : null;
-                          const price = edit?.unitPrice === "" ? null : Number(edit?.unitPrice);
-                          const unit = edit?.unit ? edit.unit : null;
-                          onUpdateSupplierProduct(product.id, supplierCode, sourcePrice, sourceUnit, price, unit);
-                        }}
-                        placeholder={t(lang, "app.originalPricePlaceholder")}
-                      />
-                      <select
-                        className="input input-unit"
-                        value={supplierProductEdits[product.id]?.sourceUnit ?? ""}
-                        onChange={(e) =>
-                          setSupplierProductEdits((prev) => ({
-                            ...prev,
-                            [product.id]: {
-                              name: prev[product.id]?.name ?? product.name,
-                              supplierCode: prev[product.id]?.supplierCode ?? "",
-                              sourcePrice: prev[product.id]?.sourcePrice ?? "",
-                              sourceUnit: e.target.value,
-                              unitPrice: prev[product.id]?.unitPrice ?? "",
-                              unit: prev[product.id]?.unit ?? "",
-                            },
-                          }))
-                        }
-                        onBlur={() => {
-                          const edit = supplierProductEdits[product.id];
-                          const supplierCode = edit?.supplierCode?.trim() ? edit.supplierCode.trim() : null;
-                          const sourcePrice = edit?.sourcePrice === "" ? null : Number(edit?.sourcePrice);
-                          const sourceUnit = edit?.sourceUnit ? edit.sourceUnit : null;
-                          const price = edit?.unitPrice === "" ? null : Number(edit?.unitPrice);
-                          const unit = edit?.unit ? edit.unit : null;
-                          onUpdateSupplierProduct(product.id, supplierCode, sourcePrice, sourceUnit, price, unit);
-                        }}
-                      >
-                        <option value="">{t(lang, "app.originalUnitLabel")}</option>
-                        <option value="kg">EUR/kg</option>
-                        <option value="g">EUR/g</option>
-                        <option value="l">EUR/l</option>
-                        <option value="ml">EUR/ml</option>
-                        <option value="cl">EUR/cl</option>
-                        <option value="pc">EUR/pz</option>
-                      </select>
-                      <input
-                        className="input input-price"
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={supplierProductEdits[product.id]?.unitPrice ?? ""}
-                        onChange={(e) =>
-                          setSupplierProductEdits((prev) => ({
-                            ...prev,
-                            [product.id]: {
-                              name: prev[product.id]?.name ?? product.name,
-                              supplierCode: prev[product.id]?.supplierCode ?? "",
-                              sourcePrice: prev[product.id]?.sourcePrice ?? "",
-                              sourceUnit: prev[product.id]?.sourceUnit ?? "",
-                              unitPrice: e.target.value,
-                              unit: prev[product.id]?.unit ?? "",
-                            },
-                          }))
-                        }
-                        onBlur={() => {
-                          const edit = supplierProductEdits[product.id];
-                          const supplierCode = edit?.supplierCode?.trim() ? edit.supplierCode.trim() : null;
-                          const sourcePrice = edit?.sourcePrice === "" ? null : Number(edit?.sourcePrice);
-                          const sourceUnit = edit?.sourceUnit ? edit.sourceUnit : null;
-                          const price = edit?.unitPrice === "" ? null : Number(edit?.unitPrice);
-                          const unit = edit?.unit ? edit.unit : null;
-                          onUpdateSupplierProduct(product.id, supplierCode, sourcePrice, sourceUnit, price, unit);
-                        }}
-                        placeholder={t(lang, "app.pricePlaceholder")}
-                      />
-                      <select
-                        className="input input-unit"
-                        value={supplierProductEdits[product.id]?.unit ?? ""}
-                        onChange={(e) =>
-                          setSupplierProductEdits((prev) => ({
-                            ...prev,
-                            [product.id]: {
-                              name: prev[product.id]?.name ?? product.name,
-                              supplierCode: prev[product.id]?.supplierCode ?? "",
-                              sourcePrice: prev[product.id]?.sourcePrice ?? "",
-                              sourceUnit: prev[product.id]?.sourceUnit ?? "",
-                              unitPrice: prev[product.id]?.unitPrice ?? "",
-                              unit: e.target.value,
-                            },
-                          }))
-                        }
-                        onBlur={() => {
-                          const edit = supplierProductEdits[product.id];
-                          const supplierCode = edit?.supplierCode?.trim() ? edit.supplierCode.trim() : null;
-                          const sourcePrice = edit?.sourcePrice === "" ? null : Number(edit?.sourcePrice);
-                          const sourceUnit = edit?.sourceUnit ? edit.sourceUnit : null;
-                          const price = edit?.unitPrice === "" ? null : Number(edit?.unitPrice);
-                          const unit = edit?.unit ? edit.unit : null;
-                          onUpdateSupplierProduct(product.id, supplierCode, sourcePrice, sourceUnit, price, unit);
-                        }}
-                      >
-                        <option value="">{t(lang, "app.unitLabel")}</option>
-                        <option value="kg">EUR/kg</option>
-                        <option value="g">EUR/g</option>
-                        <option value="l">EUR/l</option>
-                        <option value="ml">EUR/ml</option>
-                        <option value="cl">EUR/cl</option>
-                        <option value="pc">EUR/pz</option>
-                      </select>
-                      <button
-                        className="btn btn-outline"
-                        onClick={() => onSaveSupplierProduct(product)}
-                        disabled={dbBusy}
-                      >
-                        {t(lang, "app.save")}
-                      </button>
-                      <button
-                        className="btn btn-ghost"
-                        type="button"
-                        aria-expanded={Boolean(openPriceHistory[product.id])}
-                        onClick={() =>
-                          setOpenPriceHistory((prev) => ({ ...prev, [product.id]: !prev[product.id] }))
-                        }
-                      >
-                        {t(lang, openPriceHistory[product.id] ? "priceHistory.hide" : "priceHistory.show")}
-                      </button>
-                      {tenantSettings?.canManage && supplierProducts.length > 1 ? (
-                        <button
-                          className="btn btn-ghost"
-                          onClick={() => setMergeRequest({ kind: "product", source: { id: product.id, name: product.name } })}
-                          disabled={dbBusy}
-                        >
-                          {t(lang, "app.merge")}
-                        </button>
-                      ) : null}
-                      <button
-                        className="btn btn-ghost"
-                        onClick={() => onDeleteSupplierProduct(product.id)}
-                        disabled={dbBusy}
-                      >
-                        {t(lang, "app.delete")}
-                      </button>
-                    </div>
-                    {openPriceHistory[product.id] ? (
-                      <div className="supplier-product-history">
-                        <PriceHistory
-                          lang={lang}
-                          supplierId={product.supplierId}
-                          productId={product.id}
-                          refreshKey={product.updatedAt}
-                        />
-                      </div>
-                    ) : null}
-                  </div>
-                ))
-              )}
-            </div>
-
-          </section>
+          <SupplierDetailPage
+            lang={lang}
+            products={supplierProducts}
+            busy={dbBusy}
+            nameEdit={supplierNameEdit}
+            onNameEditChange={setSupplierNameEdit}
+            onRename={onRenameSupplier}
+            query={supplierProductQuery}
+            onQueryChange={setSupplierProductQuery}
+            searchRef={supplierProductsSearchRef}
+            newProduct={newProduct}
+            onNewProductChange={(patch) => setNewProduct((prev) => ({ ...prev, ...patch }))}
+            onAddProduct={onAddSupplierProduct}
+            edits={supplierProductEdits}
+            setEdits={setSupplierProductEdits}
+            onUpdateProduct={onUpdateSupplierProduct}
+            onSaveProduct={onSaveSupplierProduct}
+            openHistory={openPriceHistory}
+            setOpenHistory={setOpenPriceHistory}
+            canMerge={Boolean(tenantSettings?.canManage)}
+            onMergeProduct={(product) =>
+              setMergeRequest({ kind: "product", source: { id: product.id, name: product.name } })
+            }
+            onDeleteProduct={onDeleteSupplierProduct}
+            onExportOrderPdf={onExportSupplierOrderPdf}
+            onBack={() => setView("suppliers")}
+          />
         )}
       </main>
       <LegalLinks lang={lang} className="app-legal no-print" />
