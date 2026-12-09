@@ -693,15 +693,17 @@ export default function FicheForm({
                   });
                 }}
                 onBlur={async (e) => {
-                  const supplierId = await ensureSupplierId(ing, idx);
-                  if (!supplierId) return;
+                  // À lire avant tout await : React remet currentTarget à null une fois l'événement passé.
                   const value = e.currentTarget.value;
                   if (!value.trim()) return;
+                  const supplierId = await ensureSupplierId(ing, idx);
+                  if (!supplierId) return;
                   const items = await loadProducts(supplierId);
                   const match = items.find((p) => sameName(value, p.name, "product"));
                   if (match) {
                     const nextIngredients = updateIngredient(fiche.ingredients, idx, {
                       name: match.name,
+                      supplierId,
                       supplierProductId: match.id,
                       unitPrice: undefined,
                       unitPriceUnit: undefined,
@@ -716,6 +718,7 @@ export default function FicheForm({
                   if (created) {
                     const nextIngredients = updateIngredient(fiche.ingredients, idx, {
                       name: created.name,
+                      supplierId,
                       supplierProductId: created.id,
                       displayName:
                         !ing.displayName || ing.displayName === ing.name ? created.name : ing.displayName,

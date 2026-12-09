@@ -19,6 +19,7 @@
     "test:server": "node --test server/auth.test.js server/http.test.js server/passwords.test.js server/sessionAccess.test.js server/prices.test.js scripts/guide-to-markdown.test.mjs server/categories.test.js",
     "test:integration": "node --test --test-concurrency=1 server/tenantIsolation.integration.test.js server/prices.integration.test.js server/catalogLinks.integration.test.js server/members.integration.test.js server/exampleData.integration.test.js server/categories.integration.test.js server/merge.integration.test.js server/password.integration.test.js",
     "build": "tsc -b && vite build && node scripts/guide-to-markdown.mjs",
+    "test:e2e": "node scripts/e2e.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "test:unit": "tsc -p tsconfig.unit.json && node --test .tmp/unit/tests/unit/costing.test.js .tmp/unit/tests/unit/localDraft.test.js .tmp/unit/tests/unit/csvImport.test.js .tmp/unit/tests/unit/nameMatch.test.js .tmp/unit/tests/unit/quantity.test.js"
@@ -36,6 +37,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
+    "@playwright/test": "^1.63.0",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.5",
     "@types/react-dom": "^19.2.3",

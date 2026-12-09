@@ -28,3 +28,7 @@ exports/
 
 # Compiled unit tests
 .tmp/
+
+# Tests navigateur
+test-results/
+playwright-report/
