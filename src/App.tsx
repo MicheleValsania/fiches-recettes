@@ -5,7 +5,6 @@ import "./print.css";
 
 import type { FicheTechnique, IngredientLine } from "./types/fiche";
 import FicheForm from "./components/FicheForm";
-import PriceChangesPanel from "./components/PriceChangesPanel";
 import PriceHistory from "./components/PriceHistory";
 import FichePreview from "./components/FichePreview";
 import AuthPortal from "./components/AuthPortal";
@@ -20,6 +19,7 @@ import OnboardingHub, {
 } from "./components/OnboardingHub";
 import { getInitialLang, LANG_STORAGE_KEY, localeByLang, t, type Lang } from "./i18n";
 import { ProductsPage, type ProductIndexItem } from "./components/ProductsPage";
+import { SuppliersPage } from "./components/SuppliersPage";
 import { downloadBlob, downloadJson, readJsonFile, safeFilename } from "./utils/exporters";
 import { buildExportEnvelopeV11 } from "./utils/exportV11";
 import { exportElementToA4Pdf, exportSupplierOrderListPdf, renderElementToA4PdfBlob } from "./utils/pdf";
@@ -1618,21 +1618,6 @@ export default function App() {
     return Array.from(categories).sort((a, b) => a.localeCompare(b));
   }, [library]);
 
-  const filteredSuppliers = useMemo(() => {
-    const q = supplierQuery.trim().toLowerCase();
-    if (!q) return suppliers;
-    return suppliers.filter((s) => s.name.toLowerCase().includes(q));
-  }, [suppliers, supplierQuery]);
-
-  const supplierNameOptions = useMemo(() => {
-    const names = new Set<string>();
-    for (const supplier of suppliers) {
-      const name = supplier.name?.trim();
-      if (name) names.add(name);
-    }
-    return Array.from(names).sort((a, b) => a.localeCompare(b));
-  }, [suppliers]);
-
   const filteredSupplierProducts = useMemo(() => {
     const q = supplierProductQuery.trim().toLowerCase();
     if (!q) return supplierProducts;
@@ -2046,111 +2031,32 @@ export default function App() {
             </div>
           </section>
         ) : view === "suppliers" ? (
-          <section className="library">
-            <div className="library-header">
-              <div>
-                <h2 className="section-title">{t(lang, "app.sectionSuppliersTitle")}</h2>
-                <p className="muted">{t(lang, "app.sectionSuppliersDesc")}</p>
-              </div>
-              <div className="library-actions">
-                <input
-                  className="input"
-                  placeholder={t(lang, "app.searchSupplier")}
-                  list="supplier-names"
-                  value={supplierQuery}
-                  ref={supplierSearchRef}
-                  onChange={(e) => setSupplierQuery(e.target.value)}
-                />
-                <datalist id="supplier-names">
-                  {supplierNameOptions.map((name) => (
-                    <option key={name} value={name} />
-                  ))}
-                </datalist>
-                <label className="btn btn-outline file-button">
-                  <input
-                    ref={importInputRef}
-                    type="file"
-                    accept=".csv,text/csv"
-                    multiple
-                    disabled={dbBusy || importBusy}
-                    onChange={(e) => onImportSupplierCsv(e.target.files)}
-                  />
-                  {t(lang, "app.importCsv")}
-                </label>
-                <a
-                  className="btn btn-ghost"
-                  href="/modeles/modele-tarif-fournisseur.csv"
-                  download
-                  title={t(lang, "app.csvTemplateHint")}
-                >
-                  {t(lang, "app.csvTemplate")}
-                </a>
-                <GuideLink lang={lang} section="csv" className="toolbar-guide-link" />
-                <button
-                  className="btn btn-outline"
-                  onClick={async () => {
-                    await syncFicheFromSuppliers();
-                    setView("editor");
-                  }}
-                >
-                  {t(lang, "app.backToEditor")}
-                </button>
-              </div>
-            </div>
-
-            {importStatus ? <div className="toolbar-hint">{importStatus}</div> : null}
-
-            <PriceChangesPanel lang={lang} />
-
-            <div className="supplier-add supplier-add--simple">
-              <input
-                className="input"
-                placeholder={t(lang, "app.newSupplierPlaceholder")}
-                value={newSupplierName}
-                onChange={(e) => setNewSupplierName(e.target.value)}
-              />
-              <button className="btn btn-primary" onClick={onAddSupplier} disabled={dbBusy}>
-                {t(lang, "app.addSupplier")}
-              </button>
-            </div>
-
-            <div className="library-list">
-              {filteredSuppliers.length === 0 ? (
-                <div className="library-empty">{t(lang, "app.noSuppliers")}</div>
-              ) : (
-                filteredSuppliers.map((supplier) => (
-                  <div key={supplier.id} className="library-card library-card--row">
-                    <button
-                      className="library-card-content"
-                      onClick={() => onOpenSupplierDetail(supplier)}
-                      disabled={dbBusy}
-                    >
-                      <div className="library-title">{supplier.name}</div>
-                      <div className="library-meta">
-                        {t(lang, "app.updatedAt", { value: new Date(supplier.updatedAt).toLocaleString(locale) })}
-                      </div>
-                    </button>
-                    {tenantSettings?.canManage && suppliers.length > 1 ? (
-                      <button
-                        className="btn btn-ghost"
-                        onClick={() => setMergeRequest({ kind: "supplier", source: { id: supplier.id, name: supplier.name } })}
-                        disabled={dbBusy}
-                      >
-                        {t(lang, "app.merge")}
-                      </button>
-                    ) : null}
-                    <button
-                      className="btn btn-ghost"
-                      onClick={() => onDeleteSupplier(supplier)}
-                      disabled={dbBusy}
-                    >
-                      {t(lang, "app.delete")}
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
+          <SuppliersPage
+            lang={lang}
+            locale={locale}
+            suppliers={suppliers}
+            query={supplierQuery}
+            onQueryChange={setSupplierQuery}
+            newSupplierName={newSupplierName}
+            onNewSupplierNameChange={setNewSupplierName}
+            searchRef={supplierSearchRef}
+            importInputRef={importInputRef}
+            importStatus={importStatus}
+            busy={dbBusy}
+            importBusy={importBusy}
+            canMerge={Boolean(tenantSettings?.canManage)}
+            onImportCsv={onImportSupplierCsv}
+            onAddSupplier={onAddSupplier}
+            onOpenSupplier={onOpenSupplierDetail}
+            onMergeSupplier={(supplier) =>
+              setMergeRequest({ kind: "supplier", source: { id: supplier.id, name: supplier.name } })
+            }
+            onDeleteSupplier={onDeleteSupplier}
+            onBack={async () => {
+              await syncFicheFromSuppliers();
+              setView("editor");
+            }}
+          />
         ) : view === "settings" ? (
           <SettingsPage
             lang={lang}
