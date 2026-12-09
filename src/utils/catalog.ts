@@ -4,6 +4,7 @@
 
 import type { IngredientLine } from "../types/fiche.ts";
 import { normalizeName } from "./nameMatch.ts";
+import type { SubRecipeCost } from "./subRecipeCosts.ts";
 
 export type CatalogSupplier = { id: string; name: string };
 export type CatalogProduct = {
@@ -49,6 +50,51 @@ export function priceFromIndex(index: PriceIndex, ing: IngredientLine): PriceMat
   if (ing.supplierId) return index.bySupplierKey[`${ing.supplierId}::${normalizeName(ing.name)}`] || null;
   if (ing.supplier) return index.bySupplierKey[`${normalizeName(ing.supplier)}::${normalizeName(ing.name)}`] || null;
   return null;
+}
+
+export type CatalogLoaders = {
+  listSuppliers: () => Promise<CatalogSupplier[]>;
+  listSupplierProducts: (supplierId: string) => Promise<CatalogProduct[]>;
+};
+
+/** Index des prix limité aux fournisseurs cités par ces lignes (par id ou par nom). */
+export async function buildPriceIndexForIngredients(
+  ingredients: IngredientLine[],
+  { listSuppliers, listSupplierProducts }: CatalogLoaders
+): Promise<PriceIndex> {
+  const supplierIds = new Set<string>();
+  const supplierNames = new Set<string>();
+  for (const ing of ingredients) {
+    if (ing.supplierId) supplierIds.add(ing.supplierId);
+    else if (ing.supplier?.trim()) supplierNames.add(normalizeName(ing.supplier));
+  }
+  if (supplierIds.size === 0 && supplierNames.size === 0) return { byProductId: {}, bySupplierKey: {} };
+
+  const suppliers = await listSuppliers();
+  const byName = new Map(suppliers.map((s) => [normalizeName(s.name), s]));
+  for (const name of supplierNames) {
+    const match = byName.get(name);
+    if (match) supplierIds.add(match.id);
+  }
+
+  const entries = [];
+  for (const id of supplierIds) {
+    entries.push({ supplierId: id, supplier: suppliers.find((s) => s.id === id), products: await listSupplierProducts(id) });
+  }
+  return buildPriceIndex(entries);
+}
+
+/** Prix d'une ligne : coût unitaire de la sous-recette, sinon prix du catalogue. */
+export function priceWithSubRecipes(
+  index: PriceIndex,
+  subCosts: Record<string, SubRecipeCost>,
+  ing: IngredientLine
+): PriceMatch | null {
+  if (ing.subFicheId) {
+    const cost = subCosts[ing.subFicheId];
+    return cost ? { unitPrice: cost.unitPrice, unit: cost.unit, supplierCode: null } : null;
+  }
+  return priceFromIndex(index, ing);
 }
 
 /**

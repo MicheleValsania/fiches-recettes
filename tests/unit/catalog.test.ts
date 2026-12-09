@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildPriceIndex, linkIngredientsToCatalog, priceFromIndex } from "../../src/utils/catalog.ts";
+import {
+  buildPriceIndex,
+  buildPriceIndexForIngredients,
+  linkIngredientsToCatalog,
+  priceFromIndex,
+  priceWithSubRecipes,
+} from "../../src/utils/catalog.ts";
 
 const suppliers = [
   { id: "s1", name: "Primeur" },
@@ -41,4 +47,27 @@ test("imported lines are linked by name; other lines stay as they are", async ()
     [["s2", "p2"], ["s1", "p1"], [null, null], [null, null], [null, null]]
   );
   assert.deepEqual(calls.sort(), ["s1", "s2"]); // chaque fournisseur n'est chargé qu'une fois
+});
+
+test("the index of a fiche only loads the suppliers its lines name", async () => {
+  const loaded: string[] = [];
+  const loaders = {
+    listSuppliers: async () => suppliers,
+    listSupplierProducts: async (id: string) => {
+      loaded.push(id);
+      return products[id];
+    },
+  };
+  const index = await buildPriceIndexForIngredients([{ name: "Avocat Cube", qty: "1 kg", supplier: "sysco" }, { name: "Sel", qty: "QS" }], loaders);
+  assert.deepEqual(loaded, ["s2"]);
+  assert.equal(priceFromIndex(index, { name: "avocat cube", qty: "", supplier: "Sysco" })?.unitPrice, 8);
+  assert.deepEqual(await buildPriceIndexForIngredients([{ name: "Sel", qty: "QS" }], loaders), { byProductId: {}, bySupplierKey: {} });
+});
+
+test("a sub-recipe line takes the sub-recipe unit cost", () => {
+  const index = buildPriceIndex([{ supplierId: "s1", supplier: suppliers[0], products: products.s1 }]);
+  const costs = { f1: { ficheId: "f1", title: "Sauce", unitPrice: 9.8, unit: "kg", totalCost: 9.8, complete: true } };
+  assert.deepEqual(priceWithSubRecipes(index, costs, { name: "Sauce", qty: "50 g", subFicheId: "f1" }), { unitPrice: 9.8, unit: "kg", supplierCode: null });
+  assert.equal(priceWithSubRecipes(index, costs, { name: "Sauce", qty: "50 g", subFicheId: "inconnue" }), null);
+  assert.equal(priceWithSubRecipes(index, costs, { name: "Crème liquide 35 %", qty: "1 l", supplierId: "s1" })?.unitPrice, 4.9);
 });
