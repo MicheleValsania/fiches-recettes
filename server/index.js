@@ -329,6 +329,14 @@ const pool = new Pool({
   database: process.env.PGDATABASE || "fiches",
 });
 
+// Une connexion inactive peut être coupée par Postgres (redémarrage, maintenance de l'hébergeur,
+// pg_terminate_backend). Sans ce gestionnaire, l'événement « error » du pool n'est pas écouté :
+// Node le traite comme une exception non rattrapée et arrête le serveur. Le pool écarte déjà la
+// connexion fautive et en ouvre une autre à la demande ; il suffit de le signaler.
+pool.on("error", (error) => {
+  console.error(`Postgres idle connection closed: ${error.message}`);
+});
+
 const validateSession = createSessionValidator(async ({ userId, tenantId: targetTenantId }) => {
   const { rows } = await pool.query(
     `SELECT app_user.is_active AS active, membership.role
