@@ -1,10 +1,12 @@
 import type { FicheTechnique, IngredientLine, QtyUnit } from "../types/fiche.ts";
 
-type ParsedQty = {
+export type ParsedQty = {
   value: number;
   unit?: QtyUnit;
   /** Unit as typed when it is not recognised (e.g. "cs", "tbsp"). */
   unknownUnit?: string;
+  /** Not computed on purpose: "1.000 g" (thousands or decimals?), "2-3 kg", "1 kg 200 g". */
+  ambiguous?: "thousands" | "range" | "several";
 };
 
 export type FoodCostSummary = {
@@ -16,41 +18,85 @@ export type FoodCostSummary = {
 };
 
 const UNIT_ALIASES: Record<string, QtyUnit> = {
-  kg: "kg",
-  g: "g",
-  gr: "g",
-  grammo: "g",
-  grammi: "g",
-  l: "l",
-  lt: "l",
-  litro: "l",
-  litri: "l",
-  ml: "ml",
-  cl: "cl",
-  pc: "pc",
-  pcs: "pc",
-  pz: "pc",
-  pezzo: "pc",
-  pezzi: "pc",
+  kg: "kg", kgs: "kg", kilo: "kg", kilos: "kg", kilogramme: "kg", kilogrammes: "kg", chilo: "kg", chili: "kg",
+  g: "g", gr: "g", grs: "g", gramme: "g", grammes: "g", grammo: "g", grammi: "g", gram: "g", grams: "g",
+  l: "l", lt: "l", ltr: "l", litre: "l", litres: "l", litro: "l", litri: "l", liter: "l", liters: "l",
+  ml: "ml", millilitre: "ml", millilitres: "ml",
+  cl: "cl", centilitre: "cl", centilitres: "cl",
+  pc: "pc", pcs: "pc", pce: "pc", pces: "pc", pz: "pc", pezzo: "pc", pezzi: "pc", piece: "pc", pieces: "pc",
+  "pièce": "pc", "pièces": "pc", u: "pc", "unité": "pc", "unités": "pc", unite: "pc", unites: "pc",
 };
 
-function parseQuantity(qty: string): ParsedQty | null {
-  const raw = qty.trim().toLowerCase().replace(",", ".");
-  if (!raw) return null;
+// Décilitre : pas d'unité propre, converti en centilitres.
+const SCALED_UNITS: Record<string, { unit: QtyUnit; factor: number }> = {
+  dl: { unit: "cl", factor: 10 },
+  "décilitre": { unit: "cl", factor: 10 },
+  "décilitres": { unit: "cl", factor: 10 },
+};
 
-  const match = raw.match(/([\d.]+)\s*([a-zà-ù]*)/i);
-  if (!match) return null;
+const UNICODE_FRACTIONS: Record<string, string> = { "½": "1/2", "¼": "1/4", "¾": "3/4", "⅓": "1/3", "⅔": "2/3", "⅛": "1/8" };
 
-  const value = Number(match[1]);
-  if (Number.isNaN(value)) return null;
+const toNumber = (text: string) => Number(text.replace(",", "."));
 
-  const unitRaw = match[2]?.trim();
-  if (!unitRaw) return { value };
+/** Reads the number at the start of `text`; returns it with the rest of the text. */
+function readNumber(text: string): { value: number; rest: string; ambiguous?: ParsedQty["ambiguous"] } | null {
+  let m = text.match(/^(\d+)\s+(\d+)\/(\d+)(?!\d)/); // 1 1/2
+  if (m && Number(m[3]) > 0) return { value: Number(m[1]) + Number(m[2]) / Number(m[3]), rest: text.slice(m[0].length) };
+  m = text.match(/^(\d+)\/(\d+)(?!\d)/); // 1/2
+  if (m && Number(m[2]) > 0) return { value: Number(m[1]) / Number(m[2]), rest: text.slice(m[0].length) };
+  m = text.match(/^\d{1,3}(?:[ '’]\d{3})+(?:[.,]\d+)?(?![\d.,])/); // 1 000 ou 2'500
+  if (m) return { value: toNumber(m[0].replace(/[ '’]/g, "")), rest: text.slice(m[0].length) };
+  m = text.match(/^[1-9]\d{0,2}(?:\.\d{3})+(?![\d,])/); // 1.000 : milliers ou décimales ? (0.500 = décimales)
+  if (m) return { value: 0, rest: text.slice(m[0].length), ambiguous: "thousands" };
+  m = text.match(/^\d+(?:[.,]\d+)?/);
+  if (m) return { value: toNumber(m[0]), rest: text.slice(m[0].length) };
+  return null;
+}
 
+/**
+ * Lit une quantité de fiche : « 500 ml », « 1,5 kg », « 1/2 l », « 1 1/2 kg », « ½ l »,
+ * « 1 000 g », « 2 x 500 g », « env. 200 g ». Ce qui pourrait être mal compris
+ * (« 1.000 g », « 2-3 kg », « 1 kg 200 g ») est signalé comme ambigu au lieu d'être deviné.
+ */
+export function parseQuantity(qty: string): ParsedQty | null {
+  let text = qty
+    .toLowerCase()
+    .replace(/[\u00a0\u202f]/g, " ")
+    .replace(/(\d)([½¼¾⅓⅔⅛])/g, "$1 $2")
+    .replace(/[½¼¾⅓⅔⅛]/g, (char) => UNICODE_FRACTIONS[char])
+    .trim()
+    .replace(/^(env\.?|environ|circa|ca\.|~|≈|±)\s*/, "");
+  if (!text) return null;
+
+  if (/^\d+(?:[.,]\d+)?\s*(?:-|–|à|a|to)\s*\d/.test(text)) return { value: 0, ambiguous: "range" };
+
+  const pack = text.match(/^(\d+(?:[.,]\d+)?)\s*[x×*]\s*(?=\d)/);
+  if (pack) {
+    const inner = parseQuantity(text.slice(pack[0].length));
+    if (!inner || inner.ambiguous) return inner;
+    return { ...inner, value: toNumber(pack[1]) * inner.value };
+  }
+
+  // Le nombre peut être précédé d'un mot (« beurre 50 g ») : on part du premier chiffre.
+  const firstDigit = text.search(/\d/);
+  if (firstDigit < 0) return null;
+  text = text.slice(firstDigit);
+  const number = readNumber(text);
+  if (!number) return null;
+  if (number.ambiguous) return { value: 0, ambiguous: number.ambiguous };
+
+  const rest = number.rest.trim();
+  const unitMatch = rest.match(/^[a-zà-ÿ]+\.?/);
+  const unitRaw = unitMatch ? unitMatch[0].replace(/\.$/, "") : "";
+  const after = rest.slice(unitMatch ? unitMatch[0].length : 0);
+  if (/\d/.test(after)) return { value: 0, ambiguous: "several" };
+  if (!unitRaw) return { value: number.value };
+
+  const scaled = SCALED_UNITS[unitRaw];
+  if (scaled) return { value: number.value * scaled.factor, unit: scaled.unit };
   const unit = UNIT_ALIASES[unitRaw];
-  if (!unit) return { value, unknownUnit: unitRaw };
-
-  return { value, unit };
+  if (!unit) return { value: number.value, unknownUnit: unitRaw };
+  return { value: number.value, unit };
 }
 
 export function parseQtyUnit(value: string | null | undefined): QtyUnit | null {
@@ -59,7 +105,7 @@ export function parseQtyUnit(value: string | null | undefined): QtyUnit | null {
 }
 
 function qtyInPriceUnit(parsed: ParsedQty, unitPriceUnit: IngredientLine["unitPriceUnit"]): number | null {
-  if (!unitPriceUnit) return null;
+  if (!unitPriceUnit || parsed.ambiguous) return null;
 
   if (unitPriceUnit === "kg") {
     if (parsed.unit === "kg") return parsed.value;
@@ -108,6 +154,7 @@ export type IngredientCostIssue =
   | { code: "noProduct" }
   | { code: "noPrice" }
   | { code: "noQty" }
+  | { code: "ambiguousQty"; reason: NonNullable<ParsedQty["ambiguous"]> }
   | { code: "missingUnit"; priceUnit: QtyUnit }
   | { code: "unknownUnit"; qtyUnit: string; priceUnit: QtyUnit }
   | { code: "unitMismatch"; qtyUnit: QtyUnit; priceUnit: QtyUnit };
@@ -126,6 +173,7 @@ export function ingredientCostIssue(ingredient: IngredientLine): IngredientCostI
   const priceUnit = ingredient.unitPriceUnit;
   const parsed = parseQuantity(ingredient.qty || "");
   if (!parsed) return { code: "noQty" };
+  if (parsed.ambiguous) return { code: "ambiguousQty", reason: parsed.ambiguous };
   if (qtyInPriceUnit(parsed, priceUnit) != null) return null;
   if (parsed.unknownUnit) return { code: "unknownUnit", qtyUnit: parsed.unknownUnit, priceUnit };
   if (!parsed.unit) return { code: "missingUnit", priceUnit };

@@ -14,6 +14,8 @@ export function costIssueText(lang: Lang, issue: IngredientCostIssue): string {
       return t(lang, "costIssue.noPrice");
     case "noQty":
       return t(lang, "costIssue.noQty");
+    case "ambiguousQty":
+      return t(lang, `costIssue.ambiguous.${issue.reason}`);
     case "missingUnit":
       return t(lang, "costIssue.missingUnit", { priceUnit: issue.priceUnit });
     case "unknownUnit":
