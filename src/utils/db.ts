@@ -92,6 +92,21 @@ export const setFicheArchived = (id: string, archived: boolean) =>
     { archived }
   );
 
+// --- Membres et invitations (propriétaire et administrateurs) ---
+
+export type MemberRole = "owner" | "admin" | "editor" | "viewer";
+export type Member = { userId: string; email: string; displayName: string | null; role: MemberRole; createdAt: string; isSelf: boolean };
+export type PendingInvite = { id: string; email: string; role: MemberRole; createdAt: string; expiresAt: string; createdBy: string | null };
+
+export const listMembers = () =>
+  sendJson<{ members: Member[]; invites: PendingInvite[]; canGrantAdmin: boolean }>("/members", "GET");
+export const createInvite = (email: string, role: MemberRole) =>
+  sendJson<{ invite: PendingInvite; token: string }>("/members/invites", "POST", { email, role });
+export const revokeInvite = (id: string) => sendJson<{ ok: true }>(`/members/invites/${encodeURIComponent(id)}`, "DELETE");
+export const updateMemberRole = (userId: string, role: MemberRole) =>
+  sendJson<{ ok: true; role: MemberRole }>(`/members/${encodeURIComponent(userId)}`, "PATCH", { role });
+export const removeMember = (userId: string) => sendJson<{ ok: true }>(`/members/${encodeURIComponent(userId)}`, "DELETE");
+
 export const getSettings = () => sendJson<Settings>("/settings", "GET");
 export const updateSettings = (name: string) => sendJson<{ name: string }>("/settings", "PATCH", { name });
 export const listSites = () => sendJson<Site[]>("/sites", "GET");

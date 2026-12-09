@@ -38,7 +38,11 @@ export type AuthFailureReason =
   | "account_exists"
   | "registration_disabled"
   | "too_many_attempts"
-  | "registration_failed";
+  | "registration_failed"
+  | "invite_invalid"
+  | "invite_used"
+  | "invite_expired"
+  | "invite_revoked";
 export type AuthActionResult = { ok: true } | { ok: false; reason: AuthFailureReason };
 export type RegistrationPayload = {
   displayName: string;
@@ -151,6 +155,10 @@ async function authenticate(path: string, body: object): Promise<AuthActionResul
         "registration_disabled",
         "too_many_attempts",
         "registration_failed",
+        "invite_invalid",
+        "invite_used",
+        "invite_expired",
+        "invite_revoked",
       ];
       const reason = knownReasons.includes(responseBody?.error) ? responseBody.error : "offline";
       return { ok: false, reason };
@@ -172,4 +180,35 @@ export function loginLegacyApi(password: string) {
 
 export function registerApi(payload: RegistrationPayload) {
   return authenticate("/auth/register", payload);
+}
+
+// --- Invitations nominatives (sans session) ---
+
+export type InviteDetails = { email: string; role: string; organizationName: string; expiresAt: string };
+export type InviteLookup = { ok: true; invite: InviteDetails } | { ok: false; reason: AuthFailureReason };
+
+const INVITE_REASONS: AuthFailureReason[] = ["invite_invalid", "invite_used", "invite_expired", "invite_revoked"];
+
+export async function getInviteApi(token: string): Promise<InviteLookup> {
+  try {
+    const response = await fetch(`${API_BASE}/invites/${encodeURIComponent(token)}`);
+    const body = await response.json().catch(() => null);
+    if (response.ok && body?.email) return { ok: true, invite: body as InviteDetails };
+    return { ok: false, reason: INVITE_REASONS.includes(body?.error) ? body.error : response.ok ? "invite_invalid" : "offline" };
+  } catch {
+    return { ok: false, reason: "offline" };
+  }
+}
+
+export function acceptInviteApi(token: string, payload: { displayName: string; password: string }) {
+  return authenticate(`/invites/${encodeURIComponent(token)}/accept`, payload);
+}
+
+/** Jeton d'invitation présent dans l'adresse (?invite=…). */
+export function inviteTokenFromLocation(): string {
+  try {
+    return new URLSearchParams(window.location.search).get("invite")?.trim() || "";
+  } catch {
+    return "";
+  }
 }
