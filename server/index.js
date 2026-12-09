@@ -13,7 +13,8 @@ import {
   recordPriceChange,
 } from "./prices.js";
 import { seedExample } from "./exampleData.js";
-import { createSitesForCategories, ensureCategorySchema, registerCategoryRoutes } from "./categories.js";
+import { MANAGER_ROLES, createSitesForCategories, ensureCategorySchema, registerCategoryRoutes } from "./categories.js";
+import { registerMergeRoutes } from "./merge.js";
 import { MAX_SERVICE_CODE_UPDATES, applyServiceCodeUpdates, readServiceCatalog } from "./catalogLinks.js";
 
 const app = express();
@@ -592,6 +593,7 @@ route("get", "/api/categories", async (req, res) => {
 });
 
 registerCategoryRoutes({ route, pool, tenantId });
+registerMergeRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES });
 
 // Étapes de « Premiers pas » (src/components/OnboardingHub.tsx, ONBOARDING_STEP_IDS).
 const onboardingStepIds = new Set(["example", "supplier", "products", "fiche", "link", "foodcost", "export", "guide"]);

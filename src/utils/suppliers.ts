@@ -120,6 +120,30 @@ export async function deleteSupplierProduct(supplierId: string, productId: strin
   if (!res.ok) throw new Error("Errore eliminazione prodotto");
 }
 
+export type MergeResult = {
+  fichesUpdated: number;
+  productsMoved?: number;
+  productsMerged?: number;
+  historyMoved?: number;
+};
+
+async function postMerge(path: string, into: string): Promise<MergeResult> {
+  const res = await apiFetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ into }),
+  });
+  if (!res.ok) throw new Error("Fusion échouée");
+  return res.json();
+}
+
+/** Fusionne le fournisseur `supplierId` dans `into` (produits, historique et fiches suivent). */
+export const mergeSupplier = (supplierId: string, into: string) => postMerge(`/suppliers/${supplierId}/merge`, into);
+
+/** Fusionne un produit dans un autre produit du même fournisseur. */
+export const mergeSupplierProduct = (supplierId: string, productId: string, into: string) =>
+  postMerge(`/suppliers/${supplierId}/products/${productId}/merge`, into);
+
 export type PriceChange = {
   id: string;
   productId: string;
