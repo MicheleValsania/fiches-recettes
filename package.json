@@ -17,7 +17,7 @@
     "categories:assign:dry": "node scripts/assign-categories.mjs",
     "categories:assign": "node scripts/assign-categories.mjs --apply",
     "test:server": "node --test server/auth.test.js server/http.test.js server/passwords.test.js server/sessionAccess.test.js server/prices.test.js scripts/guide-to-markdown.test.mjs server/categories.test.js",
-    "test:integration": "node --test --test-concurrency=1 server/tenantIsolation.integration.test.js server/prices.integration.test.js server/catalogLinks.integration.test.js server/members.integration.test.js server/exampleData.integration.test.js server/categories.integration.test.js",
+    "test:integration": "node --test --test-concurrency=1 server/tenantIsolation.integration.test.js server/prices.integration.test.js server/catalogLinks.integration.test.js server/members.integration.test.js server/exampleData.integration.test.js server/categories.integration.test.js server/merge.integration.test.js",
     "build": "tsc -b && vite build && node scripts/guide-to-markdown.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
