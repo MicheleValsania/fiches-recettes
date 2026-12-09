@@ -10,6 +10,7 @@ import PriceHistory from "./components/PriceHistory";
 import FichePreview from "./components/FichePreview";
 import AuthPortal from "./components/AuthPortal";
 import CategorySetupModal from "./components/CategorySetupModal";
+import MergeDialog from "./components/MergeDialog";
 import PasswordDialog from "./components/PasswordDialog";
 import SettingsPage from "./components/SettingsPage";
 import LegalLinks, { GUIDE_OPENED_EVENT, GuideLink } from "./components/LegalLinks";
@@ -46,6 +47,8 @@ import { parseSupplierCsv, type SupplierCsvItem } from "./utils/csvImport";
 import { resolveSubRecipeCosts, type SubRecipeCost } from "./utils/subRecipeCosts";
 import {
   listSuppliers,
+  mergeSupplier,
+  mergeSupplierProduct,
   listSupplierProducts,
   type Supplier,
   type SupplierProduct,
@@ -1323,6 +1326,51 @@ export default function App() {
     }
   }
 
+  // Fusion d'un doublon (propriétaire et administrateurs) : la fenêtre choisit l'élément gardé.
+  const [mergeRequest, setMergeRequest] = useState<
+    | { kind: "supplier"; source: { id: string; name: string } }
+    | { kind: "product"; source: { id: string; name: string } }
+    | null
+  >(null);
+
+  async function onConfirmMerge(targetId: string) {
+    const request = mergeRequest;
+    setMergeRequest(null);
+    if (!request) return;
+    try {
+      setDbBusy(true);
+      if (request.kind === "supplier") {
+        const result = await mergeSupplier(request.source.id, targetId);
+        setSuppliers(await listSuppliers());
+        setDbStatus(t(lang, "status.supplierMerged", { name: request.source.name, fiches: result.fichesUpdated }));
+      } else if (selectedSupplier) {
+        const result = await mergeSupplierProduct(selectedSupplier.id, request.source.id, targetId);
+        const items = await listSupplierProducts(selectedSupplier.id);
+        setSupplierProducts(items);
+        setSupplierProductEdits((prev) => {
+          const next = { ...prev };
+          delete next[request.source.id];
+          return next;
+        });
+        setDbStatus(t(lang, "status.productMerged", { name: request.source.name, fiches: result.fichesUpdated }));
+      }
+      // La fiche ouverte a été enregistrée en quittant l'éditeur ; la fusion a pu modifier ses
+      // ingrédients en base : on la relit, sinon un nouvel enregistrement remettrait le doublon.
+      try {
+        const fresh = { ...newFiche(), ...(await loadFicheFromDb(fiche.id)) };
+        setFiche(fresh);
+        lastDbSnapshotRef.current = JSON.stringify(fresh);
+        await rebuildPriceIndex(fresh.ingredients);
+      } catch {
+        await rebuildPriceIndex(fiche.ingredients); // fiche jamais enregistrée : rien à relire
+      }
+    } catch {
+      setDbStatus(t(lang, "status.mergeError"));
+    } finally {
+      setDbBusy(false);
+    }
+  }
+
   async function onDeleteSupplier(supplier: Supplier) {
     if (!confirm(t(lang, "confirm.deleteSupplier", { name: supplier.name }))) return;
     try {
@@ -2096,6 +2144,15 @@ export default function App() {
                         {t(lang, "app.updatedAt", { value: new Date(supplier.updatedAt).toLocaleString(locale) })}
                       </div>
                     </button>
+                    {tenantSettings?.canManage && suppliers.length > 1 ? (
+                      <button
+                        className="btn btn-ghost"
+                        onClick={() => setMergeRequest({ kind: "supplier", source: { id: supplier.id, name: supplier.name } })}
+                        disabled={dbBusy}
+                      >
+                        {t(lang, "app.merge")}
+                      </button>
+                    ) : null}
                     <button
                       className="btn btn-ghost"
                       onClick={() => onDeleteSupplier(supplier)}
@@ -2478,6 +2535,15 @@ export default function App() {
                       >
                         {t(lang, openPriceHistory[product.id] ? "priceHistory.hide" : "priceHistory.show")}
                       </button>
+                      {tenantSettings?.canManage && supplierProducts.length > 1 ? (
+                        <button
+                          className="btn btn-ghost"
+                          onClick={() => setMergeRequest({ kind: "product", source: { id: product.id, name: product.name } })}
+                          disabled={dbBusy}
+                        >
+                          {t(lang, "app.merge")}
+                        </button>
+                      ) : null}
                       <button
                         className="btn btn-ghost"
                         onClick={() => onDeleteSupplierProduct(product.id)}
@@ -2506,6 +2572,20 @@ export default function App() {
       </main>
       <LegalLinks lang={lang} className="app-legal no-print" />
     </div>
+      {mergeRequest ? (
+        <MergeDialog
+          lang={lang}
+          kind={mergeRequest.kind}
+          source={mergeRequest.source}
+          options={
+            mergeRequest.kind === "supplier"
+              ? suppliers.map((s) => ({ id: s.id, name: s.name }))
+              : supplierProducts.map((p) => ({ id: p.id, name: p.name }))
+          }
+          onCancel={() => setMergeRequest(null)}
+          onConfirm={onConfirmMerge}
+        />
+      ) : null}
       {passwordOpen ? <PasswordDialog lang={lang} onClose={() => setPasswordOpen(false)} /> : null}
       {needsCategorySetup ? (
         <CategorySetupModal
