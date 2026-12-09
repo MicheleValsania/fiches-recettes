@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { Lang } from "../i18n";
+import MembersPanel from "./MembersPanel";
 import {
   ApiError,
   createCategory,
@@ -17,7 +18,7 @@ import {
   type Site,
 } from "../utils/db";
 
-// Paramètres de l'établissement : nom, points de vente et catégories.
+// Paramètres de l'établissement : nom, points de vente, catégories et membres.
 // Réservé aux propriétaires et administrateurs (le serveur le vérifie aussi).
 
 type Props = { lang: Lang; onBack: () => void; onNameChange: (name: string) => void };
@@ -384,6 +385,8 @@ export default function SettingsPage({ lang, onBack, onNameChange }: Props) {
           </button>
         </form>
       </fieldset>
+
+      {canManage ? <MembersPanel lang={lang} /> : null}
 
       {pendingDelete ? (
         <div className="setup-backdrop no-print" role="presentation">

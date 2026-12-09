@@ -33,6 +33,7 @@ import { createZipBlob } from "./utils/zip";
 import {
   API_AUTH_EXPIRED_EVENT,
   checkApiSession,
+  inviteTokenFromLocation,
   setApiToken,
   loadOnboardingProgress,
   saveOnboardingProgress,
@@ -170,6 +171,7 @@ export default function App() {
   });
   const [onboarding, setOnboarding] = useState<OnboardingState>({ completedSteps: [], tourSeen: false });
   const [onboardingLoaded, setOnboardingLoaded] = useState(false);
+  const [pendingInvite] = useState(() => Boolean(inviteTokenFromLocation()));
   const [fiche, setFiche] = useState<FicheTechnique>(() => newFiche());
   const { subRecipeCosts, getPriceForIngredient, rebuildPriceIndex } = useFicheCosting(fiche);
   const lastDbSnapshotRef = useRef<string>(JSON.stringify(fiche));
@@ -1242,7 +1244,8 @@ export default function App() {
       return false;
     }
   };
-  if (authState !== "authenticated") {
+  // Un lien d'invitation ouvre toujours la création du compte invité, même avec une session ouverte.
+  if (authState !== "authenticated" || pendingInvite) {
     return (
       <AuthPortal
         lang={lang}

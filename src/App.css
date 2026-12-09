@@ -1834,3 +1834,57 @@
 .settings-message { margin: 10px 0 0; font-size: 13px; }
 
 .password-form { display: grid; gap: 12px; }
+
+/* Membres et invitations (Paramètres) */
+.members-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.members-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.members-name {
+  flex: 1 1 240px;
+}
+
+.members-role {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.members-invite {
+  align-items: flex-end;
+}
+
+.members-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+}
+
+.members-link .input {
+  flex: 1 1 320px;
+}
+
+.members-subtitle {
+  margin: 12px 0 4px;
+  font-size: 13px;
+}
