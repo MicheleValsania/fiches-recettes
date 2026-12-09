@@ -8,8 +8,11 @@ import {
   parseQtyUnit,
 } from "../utils/costing";
 import { costIssueText } from "../utils/costIssueText";
-import { GuideLink } from "./LegalLinks";
-import { t, type Lang } from "../i18n";
+import { GuideLink, type GuideSection } from "./LegalLinks";
+
+/** En dessous, le rendement d'un ingrédient est signalé (le coût est divisé par ce %). */
+const LOW_YIELD_PCT = 30;
+import { localeByLang, t, type Lang } from "../i18n";
 import { listCategories, listFichesFromDb, type CategoryListItem, type FicheListItem } from "../utils/db";
 import type { SubRecipeCost } from "../utils/subRecipeCosts";
 import {
@@ -850,17 +853,35 @@ export default function FicheForm({
             {(() => {
               // Avertissement dès la saisie, seulement quand le prix est connu :
               // pendant que l'on choisit encore le produit, pas de bruit.
+              // (la quantité se saisit avant le produit, sur la première ligne : une quantité
+              // vide une fois le prix connu est donc bien ce qui manque).
               const info = getPriceForIngredient(ing);
               const unit = parseQtyUnit(info?.unit);
-              if (info?.unitPrice == null || !unit || !ing.qty.trim()) return null;
-              const issue = ingredientCostIssue({ ...ing, unitPrice: info.unitPrice, unitPriceUnit: unit });
-              return issue ? (
+              const warnings: Array<{ text: string; section: GuideSection }> = [];
+              if (info?.unitPrice != null && unit) {
+                const issue = ingredientCostIssue({ ...ing, unitPrice: info.unitPrice, unitPriceUnit: unit });
+                if (issue) {
+                  const unitIssue = ["unitMismatch", "missingUnit", "unknownUnit"].includes(issue.code);
+                  warnings.push({ text: costIssueText(lang, issue), section: unitIssue ? "unites" : "food-cost" });
+                }
+              }
+              // Un rendement très bas multiplie le coût : souvent une confusion avec une quantité.
+              if (ing.yieldPct != null && ing.yieldPct > 0 && ing.yieldPct < LOW_YIELD_PCT) {
+                warnings.push({
+                  text: t(lang, "costIssue.lowYield", {
+                    pct: ing.yieldPct,
+                    factor: (100 / ing.yieldPct).toLocaleString(localeByLang[lang], { maximumFractionDigits: 1 }),
+                  }),
+                  section: "unites",
+                });
+              }
+              return warnings.length ? (
                 <div className="ingredient-warning" role="status">
-                  {costIssueText(lang, issue)}{" "}
-                  <GuideLink
-                    lang={lang}
-                    section={["unitMismatch", "missingUnit", "unknownUnit"].includes(issue.code) ? "unites" : "food-cost"}
-                  />
+                  {warnings.map((warning) => (
+                    <div key={warning.text}>
+                      {warning.text} <GuideLink lang={lang} section={warning.section} />
+                    </div>
+                  ))}
                 </div>
               ) : null;
             })()}
