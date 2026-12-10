@@ -7,12 +7,15 @@ import {
   loginApi,
   loginLegacyApi,
   registerApi,
+  requestPasswordResetApi,
+  resetPasswordApi,
+  resetTokenFromLocation,
   type AuthFailureReason,
   type InviteDetails,
 } from "../utils/apiBase";
 import LegalLinks, { LEGAL_PAGES } from "./LegalLinks";
 
-type Mode = "landing" | "login" | "register" | "legacy" | "invite";
+type Mode = "landing" | "login" | "register" | "legacy" | "invite" | "forgot" | "reset";
 
 type Copy = {
   eyebrow: string;
@@ -46,6 +49,16 @@ type Copy = {
   inviteText: string;
   inviteRoles: Record<string, string>;
   submitInvite: string;
+  forgotLink: string;
+  forgotTitle: string;
+  forgotText: string;
+  submitForgot: string;
+  forgotSent: string;
+  resetTitle: string;
+  resetText: string;
+  newPassword: string;
+  submitReset: string;
+  resetDone: string;
   errors: Record<AuthFailureReason, string>;
 };
 
@@ -87,6 +100,16 @@ const copy: Record<Lang, Copy> = {
     inviteText: "Crea il tuo account per entrare in {organization} come {role}.",
     inviteRoles: { admin: "amministratore", editor: "redattore", viewer: "lettore (sola lettura)" },
     submitInvite: "Crea il mio account",
+    forgotLink: "Password dimenticata?",
+    forgotTitle: "Password dimenticata",
+    forgotText: "Inserisci l'e-mail del tuo account: ti mandiamo un link per sceglierne una nuova, valido 60 minuti.",
+    submitForgot: "Inviami il link",
+    forgotSent: "Se esiste un account con questo indirizzo, è appena partita un'e-mail. Controlla anche lo spam.",
+    resetTitle: "Nuova password",
+    resetText: "Scegli la nuova password del tuo account.",
+    newPassword: "Nuova password",
+    submitReset: "Salva la nuova password",
+    resetDone: "Password modificata. Accedi con la nuova password.",
     errors: {
       unauthorized: "Email o password non corrette.",
       offline: "Server non raggiungibile. Riprova tra poco.",
@@ -100,6 +123,8 @@ const copy: Record<Lang, Copy> = {
       registration_disabled: "Le iscrizioni non sono ancora aperte.",
       too_many_attempts: "Troppi tentativi. Attendi qualche minuto.",
       registration_failed: "Non è stato possibile creare l'organizzazione.",
+      reset_invalid: "Questo link non è valido o è scaduto (60 minuti, una sola volta). Chiedine uno nuovo.",
+      email_unavailable: "L'invio di e-mail non è attivo. Chiedi al responsabile del tuo locale di reimpostare la password.",
     },
   },
   fr: {
@@ -139,6 +164,16 @@ const copy: Record<Lang, Copy> = {
     inviteText: "Créez votre compte pour rejoindre {organization} en tant que {role}.",
     inviteRoles: { admin: "administrateur", editor: "rédacteur", viewer: "lecteur (lecture seule)" },
     submitInvite: "Créer mon compte",
+    forgotLink: "Mot de passe oublié ?",
+    forgotTitle: "Mot de passe oublié",
+    forgotText: "Indiquez l'e-mail de votre compte : nous vous envoyons un lien pour en choisir un nouveau, valable 60 minutes.",
+    submitForgot: "M'envoyer le lien",
+    forgotSent: "Si un compte existe avec cette adresse, un e-mail vient de partir. Pensez à regarder dans les indésirables.",
+    resetTitle: "Nouveau mot de passe",
+    resetText: "Choisissez le nouveau mot de passe de votre compte.",
+    newPassword: "Nouveau mot de passe",
+    submitReset: "Enregistrer le mot de passe",
+    resetDone: "Mot de passe modifié. Connectez-vous avec le nouveau mot de passe.",
     errors: {
       unauthorized: "E-mail ou mot de passe incorrect.",
       offline: "Serveur inaccessible. Réessayez dans un instant.",
@@ -152,6 +187,8 @@ const copy: Record<Lang, Copy> = {
       registration_disabled: "Les inscriptions ne sont pas encore ouvertes.",
       too_many_attempts: "Trop de tentatives. Attendez quelques minutes.",
       registration_failed: "Impossible de créer l'organisation.",
+      reset_invalid: "Ce lien n'est pas valide ou a expiré (60 minutes, une seule fois). Demandez-en un nouveau.",
+      email_unavailable: "L'envoi d'e-mails n'est pas activé. Demandez au responsable de votre établissement de réinitialiser le mot de passe.",
     },
   },
   en: {
@@ -191,6 +228,16 @@ const copy: Record<Lang, Copy> = {
     inviteText: "Create your account to join {organization} as {role}.",
     inviteRoles: { admin: "administrator", editor: "editor", viewer: "reader (read-only)" },
     submitInvite: "Create my account",
+    forgotLink: "Forgot your password?",
+    forgotTitle: "Forgotten password",
+    forgotText: "Enter your account e-mail: we will send you a link to choose a new one, valid for 60 minutes.",
+    submitForgot: "Send me the link",
+    forgotSent: "If an account exists for this address, an e-mail is on its way. Check your spam folder too.",
+    resetTitle: "New password",
+    resetText: "Choose the new password for your account.",
+    newPassword: "New password",
+    submitReset: "Save the new password",
+    resetDone: "Password changed. Sign in with your new password.",
     errors: {
       unauthorized: "Incorrect email or password.",
       offline: "The server is unavailable. Please try again shortly.",
@@ -204,6 +251,8 @@ const copy: Record<Lang, Copy> = {
       registration_disabled: "Registration is not open yet.",
       too_many_attempts: "Too many attempts. Please wait a few minutes.",
       registration_failed: "The organisation could not be created.",
+      reset_invalid: "This link is not valid or has expired (60 minutes, single use). Ask for a new one.",
+      email_unavailable: "E-mail sending is not enabled. Ask your manager to reset your password.",
     },
   },
 };
@@ -214,6 +263,7 @@ type Props = {
   initialError?: string;
   registrationEnabled: boolean;
   legacyLoginEnabled: boolean;
+  passwordResetEnabled: boolean;
   onLangChange: (lang: Lang) => void;
   onAuthenticated: () => void;
 };
@@ -224,13 +274,16 @@ export default function AuthPortal({
   initialError,
   registrationEnabled,
   legacyLoginEnabled,
+  passwordResetEnabled,
   onLangChange,
   onAuthenticated,
 }: Props) {
   // Un lien d'invitation (?invite=…) ouvre directement la création du compte invité.
   const [inviteToken] = useState(inviteTokenFromLocation);
   const [invite, setInvite] = useState<InviteDetails | null>(null);
-  const [mode, setMode] = useState<Mode>(inviteToken ? "invite" : "landing");
+  // Un lien de nouveau mot de passe (?reset=…) ouvre directement le choix du mot de passe.
+  const [resetToken] = useState(resetTokenFromLocation);
+  const [mode, setMode] = useState<Mode>(inviteToken ? "invite" : resetToken ? "reset" : "landing");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -238,6 +291,7 @@ export default function AuthPortal({
   const [inviteCode, setInviteCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(initialError || "");
+  const [notice, setNotice] = useState("");
   const c = copy[lang];
 
   useEffect(() => {
@@ -256,6 +310,7 @@ export default function AuthPortal({
   const open = (nextMode: Mode) => {
     setMode(nextMode);
     setError("");
+    setNotice("");
     setPassword("");
   };
 
@@ -263,11 +318,30 @@ export default function AuthPortal({
     event.preventDefault();
     setBusy(true);
     setError("");
+    setNotice("");
+    if (mode === "forgot" || mode === "reset") {
+      const outcome = mode === "forgot" ? await requestPasswordResetApi(email, lang) : await resetPasswordApi(resetToken, password);
+      setBusy(false);
+      if (!outcome.ok) {
+        setError(c.errors[outcome.reason]);
+        return;
+      }
+      if (mode === "forgot") {
+        setNotice(c.forgotSent);
+        return;
+      }
+      // Le lien ne sert plus : on le retire de l'adresse, puis connexion avec le nouveau mot de passe.
+      window.history.replaceState(null, "", window.location.pathname);
+      setPassword("");
+      setMode("login");
+      setNotice(c.resetDone);
+      return;
+    }
     const result =
       mode === "invite"
         ? await acceptInviteApi(inviteToken, { displayName, password })
         : mode === "register"
-        ? await registerApi({ displayName, email, password, organizationName, inviteCode })
+        ? await registerApi({ displayName, email, password, organizationName, inviteCode, lang })
         : mode === "legacy"
           ? await loginLegacyApi(password)
           : await loginApi(email, password);
@@ -280,6 +354,8 @@ export default function AuthPortal({
     }
     setError(c.errors[result.reason]);
   };
+
+  const isNewPassword = mode === "register" || mode === "invite" || mode === "reset";
 
   if (checking) {
     return (
@@ -370,6 +446,12 @@ export default function AuthPortal({
                   </p>
                 ) : null}
               </>
+            ) : mode === "forgot" || mode === "reset" ? (
+              <>
+                <span className="portal-auth-index">↺</span>
+                <h1>{mode === "forgot" ? c.forgotTitle : c.resetTitle}</h1>
+                <p>{mode === "forgot" ? c.forgotText : c.resetText}</p>
+              </>
             ) : (
               <>
                 <span className="portal-auth-index">{mode === "login" ? "01" : mode === "register" ? "02" : "03"}</span>
@@ -391,14 +473,16 @@ export default function AuthPortal({
                 <label>{c.organization}<input value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} autoComplete="organization" required /></label>
               </>
             ) : null}
-            {mode !== "legacy" && mode !== "invite" ? (
+            {mode !== "legacy" && mode !== "invite" && mode !== "reset" ? (
               <label>{c.email}<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
             ) : null}
-            <label>
-              {c.password}
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "register" || mode === "invite" ? "new-password" : "current-password"} minLength={mode === "register" || mode === "invite" ? 12 : undefined} required />
-              {mode === "register" || mode === "invite" ? <small>{c.passwordHint}</small> : null}
-            </label>
+            {mode !== "forgot" ? (
+              <label>
+                {mode === "reset" ? c.newPassword : c.password}
+                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={isNewPassword ? "new-password" : "current-password"} minLength={isNewPassword ? 12 : undefined} required />
+                {isNewPassword ? <small>{c.passwordHint}</small> : null}
+              </label>
+            ) : null}
             {mode === "register" ? (
               <label>{c.inviteCode}<input value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} autoComplete="one-time-code" required /></label>
             ) : null}
@@ -410,18 +494,26 @@ export default function AuthPortal({
                 <a href={LEGAL_PAGES.privacy} target="_blank" rel="noopener">{c.consent[3]}</a>.
               </p>
             ) : null}
+            {notice ? <div className="portal-form-notice" role="status">{notice}</div> : null}
             {error ? <div className="portal-form-error" role="alert">{error}</div> : null}
             <button className="portal-primary portal-submit" type="submit" disabled={busy || (mode === "invite" && !invite)}>
               {busy
                 ? "…"
                 : mode === "invite"
                   ? c.submitInvite
+                  : mode === "forgot"
+                    ? c.submitForgot
+                  : mode === "reset"
+                    ? c.submitReset
                   : mode === "login"
                     ? c.submitLogin
                     : mode === "register"
                       ? c.submitRegister
                       : c.submitLegacy}
             </button>
+            {mode === "login" && passwordResetEnabled ? (
+              <button className="portal-legacy-link" type="button" onClick={() => open("forgot")}>{c.forgotLink}</button>
+            ) : null}
             {mode === "login" && legacyLoginEnabled ? (
               <button className="portal-legacy-link" type="button" onClick={() => open("legacy")}>{c.legacyLink}</button>
             ) : null}

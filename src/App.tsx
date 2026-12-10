@@ -34,6 +34,7 @@ import {
   API_AUTH_EXPIRED_EVENT,
   checkApiSession,
   inviteTokenFromLocation,
+  resetTokenFromLocation,
   setApiToken,
   loadOnboardingProgress,
   saveOnboardingProgress,
@@ -168,10 +169,11 @@ export default function App() {
   const [apiAuthOptions, setApiAuthOptions] = useState<ApiAuthOptions>({
     registrationEnabled: false,
     legacyLoginEnabled: true,
+    passwordResetEnabled: false,
   });
   const [onboarding, setOnboarding] = useState<OnboardingState>({ completedSteps: [], tourSeen: false });
   const [onboardingLoaded, setOnboardingLoaded] = useState(false);
-  const [pendingInvite] = useState(() => Boolean(inviteTokenFromLocation()));
+  const [pendingInvite] = useState(() => Boolean(inviteTokenFromLocation() || resetTokenFromLocation()));
   const [fiche, setFiche] = useState<FicheTechnique>(() => newFiche());
   const { subRecipeCosts, getPriceForIngredient, rebuildPriceIndex } = useFicheCosting(fiche);
   const lastDbSnapshotRef = useRef<string>(JSON.stringify(fiche));
@@ -1244,7 +1246,7 @@ export default function App() {
       return false;
     }
   };
-  // Un lien d'invitation ouvre toujours la création du compte invité, même avec une session ouverte.
+  // Un lien d'invitation (ou de nouveau mot de passe) ouvre toujours le portail, même avec une session ouverte.
   if (authState !== "authenticated" || pendingInvite) {
     return (
       <AuthPortal
@@ -1253,6 +1255,7 @@ export default function App() {
         initialError={authError}
         registrationEnabled={apiAuthOptions.registrationEnabled}
         legacyLoginEnabled={apiAuthOptions.legacyLoginEnabled}
+        passwordResetEnabled={apiAuthOptions.passwordResetEnabled}
         onLangChange={setLang}
         onAuthenticated={() => window.location.reload()}
       />
