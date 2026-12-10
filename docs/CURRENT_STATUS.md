@@ -81,7 +81,8 @@ Password applicativa (`LEGACY_LOGIN_ENABLED`) che apre solo il tenant `DEFAULT_T
 ## Architettura e isolamento
 
 - Frontend: React, Vite, TypeScript (pagine estratte: libreria, fornitori, scheda fornitore, prodotti, impostazioni, membri; calcolo prezzi in `useFicheCosting`).
-- Backend: Node.js / Express; moduli per prices, categories, merge, members/invites, archive, ecc.
+- Backend: Node.js / Express; moduli per prices, categories, merge, members/invites, archive, ecc. **Richiede Node ≥ 22.18** (`package.json` → `engines`): il server importa direttamente i moduli TypeScript dell'app; con un Node più vecchio rifiuta di partire con un messaggio esplicito.
+- **Food cost calcolato dall'API** con gli stessi moduli dell'anteprima (`src/utils/ficheCostReport.ts` → `costing.ts`, `catalog.ts`, `subRecipeCosts.ts`): `GET /api/fiches/:id/costing` e `POST /api/costing/preview` (bozza non salvata, permessa anche al ruolo lettura). Risposta nel contratto della Specifica MCP v1.3 §7: `known_total_ht`, `known_per_portion_ht`, `complete`, `incomplete[]` (codici `no_supplier`, `no_product`, `no_price`, `no_qty`, `ambiguous_qty`, `missing_unit`, `unknown_unit`, `unit_mismatch`, `sub_recipe` con `missing[]`), `not_costed[]`, `margin` (`food_cost_pct` nullo se incompleto, `minimum_food_cost_pct` come limite inferiore), `lines[]`. Test di parità con l'anteprima: `e2e/costing-parite.spec.ts`.
 - PostgreSQL su Railway; `tenant_id` su fiches, categorie, fornitori, prodotti, inviti.
 - Tenant ricavato solo da sessione firmata o service token, mai da parametro browser.
 - Test di isolamento multi-tenant (CRUD + inviti cross-tenant).
@@ -129,9 +130,9 @@ npm run membres:reinitialiser -- --email chef@exemple.fr
 ## Stato dei test (ordine di grandezza)
 
 - Test server e unit su auth, password, prices, categories, quantity/costing, CSV, library, ecc.
-- Integration: tenantIsolation, prices, catalogLinks, members, **memberInvites**, exampleData, categories, merge, password, relink, archive, resilience, **emails**, **audit**.
-- E2E Playwright: bibliothèque, fournisseurs, fiche fournisseur, produits, food-cost, enregistrement automatique, import CSV/JSON, non-chiffré, archives, membres, compte, paramètres, premier accès, doublons, **mot de passe oublié**.
-- CI GitHub Actions: lint, test:server, test:unit, compilazione script (`tsconfig.scripts.json`), test:integration, build, **test:e2e** (Chromium, rapporto allegato in caso di errore).
+- Integration: tenantIsolation, prices, catalogLinks, members, **memberInvites**, exampleData, categories, merge, password, relink, archive, resilience, **emails**, **audit**, **costing**.
+- E2E Playwright: bibliothèque, fournisseurs, fiche fournisseur, produits, food-cost, enregistrement automatique, import CSV/JSON, non-chiffré, archives, membres, compte, paramètres, premier accès, doublons, **mot de passe oublié**, **telefono**, **parità costing**.
+- CI GitHub Actions (Node 22): lint, test:server, test:unit, compilazione script (`tsconfig.scripts.json`), test:integration, build, **test:e2e** (Chromium, rapporto allegato in caso di errore).
 
 ## Limiti noti e prossimi sviluppi
 

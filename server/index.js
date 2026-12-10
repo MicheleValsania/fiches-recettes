@@ -302,7 +302,8 @@ app.use("/api", asyncRoute(async (req, res, next) => {
     if (
       authContext.role === "viewer" &&
       !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
-      req.path !== "/account/password"
+      req.path !== "/account/password" &&
+      req.path !== "/costing/preview" // calcul sans écriture
     ) {
       res.status(403).json({ ok: false, error: "read_only" });
       return;
@@ -717,6 +718,16 @@ route("post", "/api/account/password", async (req, res) => {
   });
   res.json({ ok: true });
 });
+
+// Food cost calculé avec les modules TypeScript de l'application (server/costing.js) :
+// Node ≥ 22.18 les exécute directement. Message clair plutôt qu'une erreur de chargement.
+if (!process.features?.typescript) {
+  throw new Error(
+    `Node.js ${process.version} cannot run the shared TypeScript modules (src/utils). Use Node.js >= 22.18 (package.json "engines").`
+  );
+}
+const { registerCostingRoutes } = await import("./costing.js");
+registerCostingRoutes({ route, pool, tenantId });
 
 registerCategoryRoutes({ route, pool, tenantId });
 registerMergeRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES });
