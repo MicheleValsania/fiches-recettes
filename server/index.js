@@ -16,6 +16,9 @@ import { seedExample } from "./exampleData.js";
 import { MANAGER_ROLES, createSitesForCategories, ensureCategorySchema, registerCategoryRoutes } from "./categories.js";
 import { registerMergeRoutes } from "./merge.js";
 import { ensureMemberInviteSchema, registerMemberRoutes, registerPublicInviteRoutes } from "./memberInvites.js";
+import { createEmailService, readEmailConfig } from "./email.js";
+import { emailLang, welcomeEmail } from "./emailTemplates.js";
+import { ensurePasswordResetSchema, registerPasswordResetRoutes } from "./passwordReset.js";
 import { MAX_SERVICE_CODE_UPDATES, applyServiceCodeUpdates, readServiceCatalog } from "./catalogLinks.js";
 
 const app = express();
@@ -57,6 +60,12 @@ if (registrationEnabled && !registrationInviteCode) {
 if (allowDbReset && !dbResetToken) {
   throw new Error("DB_RESET_TOKEN is required when ALLOW_DB_RESET=true.");
 }
+// E-mails transactionnels (server/email.js). EMAIL_PROVIDER=none par défaut : rien ne change.
+const emailConfig = readEmailConfig(process.env);
+if (emailConfig.problems.length) {
+  throw new Error(emailConfig.problems.join(" "));
+}
+const emailService = createEmailService(emailConfig.config);
 
 const auth = createAuth({
   enabled: !authDisabled,
@@ -113,6 +122,7 @@ route("get", "/api/auth/status", async (req, res) => {
     authenticated: Boolean(authContext && tenant),
     registrationEnabled,
     legacyLoginEnabled,
+    passwordResetEnabled: emailService.enabled && auth.authRequired,
     tenant,
     user: authContext?.userId
       ? { id: authContext.userId, role: authContext.role }
@@ -259,6 +269,11 @@ route("post", "/api/auth/register", async (req, res) => {
   }
 
   loginAttempts.reset(clientKey);
+  // E-mail de bienvenue : envoyé après la réponse, un échec n'annule pas l'inscription.
+  if (emailService.enabled) {
+    const welcome = welcomeEmail({ lang: emailLang(req.body?.lang), displayName, organizationName, url: emailConfig.config.publicUrl });
+    void emailService.send({ to: email, ...welcome, tag: "welcome", idempotencyKey: `welcome-${userId}` });
+  }
   const session = auth.issueSessionToken({ tenantId: newTenantId, userId, role: "owner" });
   res.status(201).json({
     ok: true,
@@ -271,6 +286,8 @@ route("post", "/api/auth/register", async (req, res) => {
 
 // Invitations nominatives : lues et acceptées sans session (le jeton du lien fait foi).
 registerPublicInviteRoutes({ route, getPool: () => pool, auth, loginAttempts });
+// Mot de passe oublié : lien par e-mail (sans session).
+registerPasswordResetRoutes({ route, getPool: () => pool, emailService, loginAttempts });
 
 app.use("/api", asyncRoute(async (req, res, next) => {
   if (req.path === "/health") {
@@ -527,6 +544,7 @@ async function bootstrapSchema() {
     await seedCategories(client, defaultTenantId);
     await ensureCategorySchema(client);
     await ensureMemberInviteSchema(client);
+    await ensurePasswordResetSchema(client);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
@@ -676,7 +694,7 @@ route("post", "/api/account/password", async (req, res) => {
 
 registerCategoryRoutes({ route, pool, tenantId });
 registerMergeRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES });
-registerMemberRoutes({ route, pool, tenantId });
+registerMemberRoutes({ route, pool, tenantId, emailService });
 
 // Étapes de « Premiers pas » (src/components/OnboardingHub.tsx, ONBOARDING_STEP_IDS).
 const onboardingStepIds = new Set(["example", "supplier", "products", "fiche", "link", "foodcost", "export", "guide"]);
@@ -1384,7 +1402,7 @@ export async function startServer(port = PORT) {
   });
 }
 
-export { app, bootstrapSchema, pool };
+export { app, bootstrapSchema, emailService, pool };
 
 if (process.env.SERVER_IMPORT_ONLY !== "true") {
   await startServer();

@@ -424,6 +424,7 @@
 .portal-submit { width: 100%; margin-top: 8px; }
 .portal-legacy-link { justify-self: center; font-size: 12px; }
 .portal-form-error { padding: 11px 13px; border-left: 4px solid #b64334; color: #8a2d23; background: #f9e5de; font-size: 13px; font-weight: 700; }
+.portal-form-notice { padding: 11px 13px; border-left: 4px solid #2f6b4f; color: #1f4a36; background: #e4f1e9; font-size: 13px; font-weight: 700; }
 
 .portal--checking {
   display: grid;

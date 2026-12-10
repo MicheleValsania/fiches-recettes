@@ -20,7 +20,7 @@ const copies = {
   fr: {
     title: "Membres",
     intro:
-      "Invitez une personne par son adresse : vous obtenez un lien personnel, valable 7 jours et une seule fois, à lui envoyer vous-même (SMS, WhatsApp, e-mail).",
+      "Invitez une personne par son adresse : elle reçoit un lien personnel, valable 7 jours et une seule fois. Si l'e-mail n'est pas envoyé, transmettez-lui le lien vous-même (SMS, WhatsApp, e-mail).",
     you: "vous",
     roles: { owner: "Propriétaire", admin: "Administrateur", editor: "Rédacteur", viewer: "Lecture seule" },
     roleHelp:
@@ -29,6 +29,7 @@ const copies = {
     role: "Rôle",
     invite: "Créer le lien d'invitation",
     linkReady: "Lien pour {email} — copiez-le maintenant, il ne sera plus affiché :",
+    emailSent: "Invitation envoyée par e-mail à {email}. Le lien reste affiché ici une seule fois, au cas où :",
     copy: "Copier",
     copied: "Copié.",
     pending: "Invitations en attente",
@@ -48,7 +49,7 @@ const copies = {
   it: {
     title: "Membri",
     intro:
-      "Invita una persona con il suo indirizzo: ottieni un link personale, valido 7 giorni e una sola volta, da inviarle tu stesso (SMS, WhatsApp, e-mail).",
+      "Invita una persona con il suo indirizzo: riceve un link personale, valido 7 giorni e una sola volta. Se l'e-mail non parte, inviale tu il link (SMS, WhatsApp, e-mail).",
     you: "tu",
     roles: { owner: "Proprietario", admin: "Amministratore", editor: "Redattore", viewer: "Sola lettura" },
     roleHelp:
@@ -57,6 +58,7 @@ const copies = {
     role: "Ruolo",
     invite: "Crea il link d'invito",
     linkReady: "Link per {email} — copialo adesso, non sarà più mostrato:",
+    emailSent: "Invito inviato per e-mail a {email}. Il link resta visibile qui una sola volta, per sicurezza:",
     copy: "Copia",
     copied: "Copiato.",
     pending: "Inviti in attesa",
@@ -76,7 +78,7 @@ const copies = {
   en: {
     title: "Members",
     intro:
-      "Invite someone by their address: you get a personal link, valid for 7 days and usable once, that you send yourself (text, WhatsApp, e-mail).",
+      "Invite someone by their address: they receive a personal link, valid for 7 days and usable once. If the e-mail is not sent, pass the link on yourself (text, WhatsApp, e-mail).",
     you: "you",
     roles: { owner: "Owner", admin: "Administrator", editor: "Editor", viewer: "Read-only" },
     roleHelp:
@@ -85,6 +87,7 @@ const copies = {
     role: "Role",
     invite: "Create the invitation link",
     linkReady: "Link for {email} — copy it now, it will not be shown again:",
+    emailSent: "Invitation e-mailed to {email}. The link is shown here once more, just in case:",
     copy: "Copy",
     copied: "Copied.",
     pending: "Pending invitations",
@@ -113,7 +116,7 @@ export default function MembersPanel({ lang }: { lang: Lang }) {
   const [canGrantAdmin, setCanGrantAdmin] = useState(false);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<MemberRole>("editor");
-  const [link, setLink] = useState<{ email: string; url: string } | null>(null);
+  const [link, setLink] = useState<{ email: string; url: string; emailSent: boolean } | null>(null);
   const [message, setMessage] = useState("");
 
   const apply = useCallback((data: Awaited<ReturnType<typeof listMembers>>) => {
@@ -208,8 +211,8 @@ export default function MembersPanel({ lang }: { lang: Lang }) {
         onSubmit={(event) => {
           event.preventDefault();
           void run(async () => {
-            const created = await createInvite(email, role);
-            setLink({ email: created.invite.email, url: inviteLink(created.token) });
+            const created = await createInvite(email, role, lang);
+            setLink({ email: created.invite.email, url: inviteLink(created.token), emailSent: Boolean(created.emailSent) });
             setEmail("");
           });
         }}
@@ -236,7 +239,7 @@ export default function MembersPanel({ lang }: { lang: Lang }) {
 
       {link ? (
         <div className="members-link" role="status">
-          <span>{fill(c.linkReady, { email: link.email })}</span>
+          <span>{fill(link.emailSent ? c.emailSent : c.linkReady, { email: link.email })}</span>
           <input className="input" readOnly value={link.url} onFocus={(event) => event.currentTarget.select()} />
           <button
             className="btn btn-primary btn-compact"

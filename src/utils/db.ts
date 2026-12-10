@@ -100,8 +100,8 @@ export type PendingInvite = { id: string; email: string; role: MemberRole; creat
 
 export const listMembers = () =>
   sendJson<{ members: Member[]; invites: PendingInvite[]; canGrantAdmin: boolean }>("/members", "GET");
-export const createInvite = (email: string, role: MemberRole) =>
-  sendJson<{ invite: PendingInvite; token: string }>("/members/invites", "POST", { email, role });
+export const createInvite = (email: string, role: MemberRole, lang: string) =>
+  sendJson<{ invite: PendingInvite; token: string; emailSent?: boolean }>("/members/invites", "POST", { email, role, lang });
 export const revokeInvite = (id: string) => sendJson<{ ok: true }>(`/members/invites/${encodeURIComponent(id)}`, "DELETE");
 export const updateMemberRole = (userId: string, role: MemberRole) =>
   sendJson<{ ok: true; role: MemberRole }>(`/members/${encodeURIComponent(userId)}`, "PATCH", { role });

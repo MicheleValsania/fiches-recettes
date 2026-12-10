@@ -32,6 +32,10 @@ export default defineConfig({
         REGISTRATION_ENABLED: "true",
         REGISTRATION_INVITE_CODE: INVITE_CODE,
         CORS_ALLOWED_ORIGINS: APP_URL,
+        // E-mails écrits dans le journal de l'API : rend visible « Mot de passe oublié ».
+        EMAIL_PROVIDER: "console",
+        EMAIL_FROM: "Fiches-recettes <noreply@e2e.test>",
+        APP_PUBLIC_URL: APP_URL,
       },
     },
     {

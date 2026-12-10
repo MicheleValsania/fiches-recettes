@@ -1,6 +1,6 @@
 # Stato attuale di Fiches Recettes
 
-Ultimo aggiornamento: 9 dicembre 2026  
+Ultimo aggiornamento: 10 dicembre 2026  
 Branch di riferimento: `main`
 
 Questo documento è la fotografia operativa del progetto. Descrive ciò che è realmente disponibile oggi, come sono protetti i dati e quali parti restano da sviluppare. Non sostituisce il runbook tecnico o i contratti di integrazione.
@@ -22,10 +22,11 @@ La migrazione multi-tenant ha conservato le fiches storiche del campeggio nella 
 - Landing con accesso, iscrizione (codice invito globale per **nuova** organizzazione) e accesso storico ChefSide (disattivato in produzione, riattivabile).
 - Account personali: password con `scrypt`, sessione firmata temporanea (8 ore di default, `AUTH_TOKEN_TTL_SECONDS`).
 - **Cambio password** dall’account (`POST /api/account/password`) con verifica della password attuale.
+- **Password dimenticata** via e-mail (link monouso 60 min, solo hash in DB, nessuna enumerazione degli account) e **e-mail transazionali** (invito, benvenuto) tramite servizio indipendente dal provider, oggi Resend: vedi [`EMAIL.md`](EMAIL.md).
 - **Membri e inviti** (owner/admin):
   - invito per email + ruolo (`admin` | `editor` | `viewer`);
   - token monouso, TTL **7 giorni**, solo hash SHA-256 in database;
-  - link mostrato **una sola volta** all’atto della creazione (da inviare a mano: email, SMS, WhatsApp);
+  - invito **inviato per e-mail** se `EMAIL_PROVIDER` è configurato; il link è comunque mostrato **una sola volta** a chi invita (da inviare a mano se l’e-mail non parte);
   - accettazione pubblica (`GET/POST /api/invites/:token`) senza sessione previa;
   - revoca invito, cambio ruolo, rimozione membro (con regole owner-only sugli admin);
   - un account apre **una sola** organizzazione.
@@ -91,7 +92,8 @@ Password applicativa (`LEGACY_LOGIN_ENABLED`) che apre solo il tenant `DEFAULT_T
 - `AUTH_DISABLED=true` solo per sviluppo esplicito.
 - Password personali non in chiaro; legacy non nel bundle frontend.
 - Sessioni invalidate al passo successivo se membership rimossa o utente disattivato.
-- Token invito: solo hash in DB; rate limit su accept e su cambio password.
+- Token invito e token di reset password: solo hash in DB; rate limit su accept, cambio password, richiesta e uso del reset.
+- Chiave API e-mail solo nelle variabili Railway; avvio rifiutato se la configurazione e-mail è incompleta.
 - CORS a origini configurate; reset DB solo con flag + token dedicati.
 - Rate limiting in memoria (adeguato a istanza singola Railway).
 - Connessioni Postgres chiuse lato server (riavvio, manutenzione Railway) gestite dal pool: l'API non si ferma e riapre una connessione alla richiesta successiva (test `resilience`).
@@ -126,16 +128,15 @@ npm run membres:reinitialiser -- --email chef@exemple.fr
 ## Stato dei test (ordine di grandezza)
 
 - Test server e unit su auth, password, prices, categories, quantity/costing, CSV, library, ecc.
-- Integration: tenantIsolation, prices, catalogLinks, members, **memberInvites**, exampleData, categories, merge, password, relink, archive, resilience.
-- E2E Playwright: bibliothèque, fournisseurs, fiche fournisseur, produits, food-cost, enregistrement automatique, import CSV/JSON, non-chiffré, archives, membres, compte, paramètres, premier accès, doublons.
+- Integration: tenantIsolation, prices, catalogLinks, members, **memberInvites**, exampleData, categories, merge, password, relink, archive, resilience, **emails**.
+- E2E Playwright: bibliothèque, fournisseurs, fiche fournisseur, produits, food-cost, enregistrement automatique, import CSV/JSON, non-chiffré, archives, membres, compte, paramètres, premier accès, doublons, **mot de passe oublié**.
 - CI GitHub Actions: lint, test:server, test:unit, compilazione script (`tsconfig.scripts.json`), test:integration, build, **test:e2e** (Chromium, rapporto allegato in caso di errore).
 
 ## Limiti noti e prossimi sviluppi
 
 **Ancora aperti (priorità pre-self-serve):**
 
-- Recupero password **self-service** (email / link) se l’utente ha dimenticato la password attuale. Oggi ogni password dimenticata si gestisce a mano con `membres:reinitialiser`: è il principale collo di bottiglia per il self-serve.
-- Invio automatico dell’email di invito (oggi il link si copia a mano).
+- Revoca delle sessioni aperte dopo un reset o un cambio password (oggi restano valide fino alla scadenza, token senza stato).
 - Registro di audit per operazioni sensibili (revoca membri, delete, ecc.).
 - Rate limiting su store condiviso (Redis) prima di più istanze backend.
 - Migrazioni DB versionate (oggi schema a avvio con `CREATE/ALTER IF NOT EXISTS`).
@@ -159,10 +160,11 @@ npm run membres:reinitialiser -- --email chef@exemple.fr
 - [`02_DATA_MODEL_AND_CONTRACTS.md`](02_DATA_MODEL_AND_CONTRACTS.md) — modello dati  
 - [`03_ROADMAP.md`](03_ROADMAP.md) — da riallineare periodicamente a questo stato  
 - [`COOKOPS_INTEGRATION_CONTRACT.md`](COOKOPS_INTEGRATION_CONTRACT.md) — integrazione CookOps  
+- [`EMAIL.md`](EMAIL.md) — e-mail transazionali, variabili Railway, verifica  
 - Specifica MCP v1.2 (documento operativo separato) — canale assistente IA  
 
 ## Allineamento commerciale (15 €/mese)
 
 Pronto per **vendita assistita / early adopter** con onboarding guidato.  
-Per **self-serve aperto** restano soprattutto: reset password via email (oggi manuale, vedi sopra) e (opzionale) invio email degli inviti.  
+Reset password via e-mail e invio degli inviti sono disponibili (con `EMAIL_PROVIDER=resend`).  
 Il codice d’invito globale per *nuove* organizzazioni può restare in fase pilota; gli inviti nominativi coprono l’aggiunta di membri al tenant.

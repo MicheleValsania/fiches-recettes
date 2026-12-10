@@ -1,11 +1,13 @@
 import crypto from "node:crypto";
 
+import { emailLang, inviteEmail } from "./emailTemplates.js";
 import { hashPassword } from "./passwords.js";
 
 // Membres d'un établissement et invitations nominatives.
 //
 // Une invitation vaut pour une adresse et un rôle, une seule fois, pendant 7 jours. Le lien est
-// remis par le propriétaire ou un administrateur (copié à la main tant qu'il n'y a pas d'e-mail).
+// envoyé par e-mail quand l'envoi est configuré (server/email.js) ; il est aussi renvoyé une fois
+// à la personne qui invite, pour le copier à la main si l'e-mail n'arrive pas.
 // Seule l'empreinte SHA-256 du jeton est gardée : le lien ne peut pas être relu depuis la base.
 // Un compte n'ouvre qu'un établissement : une adresse déjà inscrite ne peut pas être invitée.
 
@@ -137,7 +139,7 @@ export function registerPublicInviteRoutes({ route, getPool, auth, loginAttempts
 }
 
 /** Routes de l'écran Membres : propriétaire et administrateurs seulement. */
-export function registerMemberRoutes({ route, pool, tenantId }) {
+export function registerMemberRoutes({ route, pool, tenantId, emailService = null }) {
   const refuse = (res, error = "manager_only", status = 403) => res.status(status).json({ ok: false, error });
   const isManager = (req) => MANAGERS.has(req.auth?.role);
   // Seul le propriétaire nomme ou retire un administrateur.
@@ -217,7 +219,27 @@ export function registerMemberRoutes({ route, pool, tenantId }) {
       client.release();
     }
     const invite = (await listInvites(tenant)).rows.find((row) => row.id === id);
-    res.status(201).json({ invite, token });
+
+    // Un échec d'envoi ne bloque pas l'invitation : le lien reste affiché pour être copié.
+    let emailSent = false;
+    if (emailService?.enabled) {
+      const { rows } = await pool.query(
+        `SELECT tenant.name AS "organizationName", author.display_name AS "inviterName"
+         FROM tenants AS tenant LEFT JOIN app_users AS author ON author.id = $2
+         WHERE tenant.id = $1`,
+        [tenant, req.auth.userId ?? null]
+      );
+      const content = inviteEmail({
+        lang: emailLang(req.body?.lang),
+        organizationName: rows[0]?.organizationName ?? "",
+        inviterName: rows[0]?.inviterName ?? null,
+        role,
+        url: emailService.link("invite", token),
+        expiresDays: INVITE_TTL_DAYS,
+      });
+      emailSent = (await emailService.send({ to: email, ...content, tag: "member_invite", idempotencyKey: `member-invite-${id}` })).ok;
+    }
+    res.status(201).json({ invite, token, emailSent });
   });
 
   route("delete", "/api/members/invites/:id", async (req, res) => {

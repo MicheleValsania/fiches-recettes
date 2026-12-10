@@ -67,6 +67,7 @@ export async function startIntegrationServer(t, { env = {} } = {}) {
     PGUSER: decodeURIComponent(adminUrl.username),
     PGPASSWORD: decodeURIComponent(adminUrl.password),
     PGDATABASE: databaseName,
+    EMAIL_PROVIDER: "none",
     ...env,
   });
 
@@ -75,7 +76,8 @@ export async function startIntegrationServer(t, { env = {} } = {}) {
   server = await serverModule.startServer(0);
   const address = server.address();
   assert.ok(address && typeof address === "object");
-  return { baseUrl: `http://127.0.0.1:${address.port}`, pool: appPool };
+  // E-mails gardés en mémoire quand le test démarre avec EMAIL_PROVIDER=memory.
+  return { baseUrl: `http://127.0.0.1:${address.port}`, pool: appPool, emailOutbox: serverModule.emailService.outbox };
 }
 
 export async function loginLegacy(baseUrl) {

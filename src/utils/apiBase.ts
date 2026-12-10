@@ -21,6 +21,7 @@ export type ApiSession = {
 export type ApiAuthOptions = {
   registrationEnabled: boolean;
   legacyLoginEnabled: boolean;
+  passwordResetEnabled: boolean;
 };
 export type ApiSessionResult =
   | { status: "ok"; session: ApiSession; options: ApiAuthOptions }
@@ -42,7 +43,9 @@ export type AuthFailureReason =
   | "invite_invalid"
   | "invite_used"
   | "invite_expired"
-  | "invite_revoked";
+  | "invite_revoked"
+  | "reset_invalid"
+  | "email_unavailable";
 export type AuthActionResult = { ok: true } | { ok: false; reason: AuthFailureReason };
 export type RegistrationPayload = {
   displayName: string;
@@ -50,6 +53,8 @@ export type RegistrationPayload = {
   password: string;
   organizationName: string;
   inviteCode: string;
+  /** Langue de l'e-mail de bienvenue. */
+  lang?: string;
 };
 
 export function getApiToken(): string {
@@ -86,7 +91,7 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
 }
 
 export async function checkApiSession(): Promise<ApiSessionResult> {
-  const fallbackOptions = { registrationEnabled: false, legacyLoginEnabled: true };
+  const fallbackOptions = { registrationEnabled: false, legacyLoginEnabled: true, passwordResetEnabled: false };
   try {
     const response = await fetch(`${API_BASE}/auth/status`, { headers: tokenHeaders() });
     if (!response.ok) {
@@ -96,6 +101,7 @@ export async function checkApiSession(): Promise<ApiSessionResult> {
     const options = {
       registrationEnabled: Boolean(body.registrationEnabled),
       legacyLoginEnabled: body.legacyLoginEnabled !== false,
+      passwordResetEnabled: Boolean(body.passwordResetEnabled),
     };
     if (!body?.authenticated || !body?.tenant?.id) {
       setApiToken("");
@@ -138,6 +144,22 @@ export async function saveOnboardingProgress(progress: Pick<OnboardingProgress, 
   if (!response.ok) throw new Error("onboarding_save_failed");
 }
 
+const KNOWN_REASONS: AuthFailureReason[] = [
+  "unauthorized",
+  "invalid_invite",
+  "invalid_registration",
+  "account_exists",
+  "registration_disabled",
+  "too_many_attempts",
+  "registration_failed",
+  "invite_invalid",
+  "invite_used",
+  "invite_expired",
+  "invite_revoked",
+  "reset_invalid",
+  "email_unavailable",
+];
+
 async function authenticate(path: string, body: object): Promise<AuthActionResult> {
   try {
     const response = await fetch(`${API_BASE}${path}`, {
@@ -147,20 +169,7 @@ async function authenticate(path: string, body: object): Promise<AuthActionResul
     });
     const responseBody = await response.json().catch(() => null);
     if (!response.ok) {
-      const knownReasons: AuthFailureReason[] = [
-        "unauthorized",
-        "invalid_invite",
-        "invalid_registration",
-        "account_exists",
-        "registration_disabled",
-        "too_many_attempts",
-        "registration_failed",
-        "invite_invalid",
-        "invite_used",
-        "invite_expired",
-        "invite_revoked",
-      ];
-      const reason = knownReasons.includes(responseBody?.error) ? responseBody.error : "offline";
+      const reason = KNOWN_REASONS.includes(responseBody?.error) ? responseBody.error : "offline";
       return { ok: false, reason };
     }
     setApiToken(typeof responseBody?.token === "string" ? responseBody.token : "");
@@ -208,6 +217,41 @@ export function acceptInviteApi(token: string, payload: { displayName: string; p
 export function inviteTokenFromLocation(): string {
   try {
     return new URLSearchParams(window.location.search).get("invite")?.trim() || "";
+  } catch {
+    return "";
+  }
+}
+
+// --- Mot de passe oublié (sans session) ---
+
+async function postPublic(path: string, body: object): Promise<AuthActionResult> {
+  try {
+    const response = await fetch(`${API_BASE}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (response.ok) return { ok: true };
+    const responseBody = await response.json().catch(() => null);
+    return { ok: false, reason: KNOWN_REASONS.includes(responseBody?.error) ? responseBody.error : "offline" };
+  } catch {
+    return { ok: false, reason: "offline" };
+  }
+}
+
+/** Demande un lien par e-mail. Réponse identique que l'adresse ait un compte ou non. */
+export function requestPasswordResetApi(email: string, lang: string) {
+  return postPublic("/auth/password/forgot", { email, lang });
+}
+
+export function resetPasswordApi(token: string, password: string) {
+  return postPublic("/auth/password/reset", { token, password });
+}
+
+/** Jeton de réinitialisation présent dans l'adresse (?reset=…). */
+export function resetTokenFromLocation(): string {
+  try {
+    return new URLSearchParams(window.location.search).get("reset")?.trim() || "";
   } catch {
     return "";
   }
