@@ -94,6 +94,7 @@ Password applicativa (`LEGACY_LOGIN_ENABLED`) che apre solo il tenant `DEFAULT_T
 - Sessioni invalidate al passo successivo se membership rimossa o utente disattivato.
 - Token invito e token di reset password: solo hash in DB; rate limit su accept, cambio password, richiesta e uso del reset.
 - Chiave API e-mail solo nelle variabili Railway; avvio rifiutato se la configurazione e-mail è incompleta.
+- **Registro delle operazioni** (`server/audit.js`, tabella `audit_log`): membri, password, eliminazioni, archiviazioni, fusioni, rinomine che riscrivono le fiche, prezzi (manuali, CSV, sincronizzazione CookOps), parametri; anche gli script `membres:*`. Scritto nella stessa transazione dell'operazione, solo in aggiunta, letto da owner/admin in *Paramètres → Journal des opérations* (`GET /api/audit`), cancellato dopo 12 mesi. Fuori: creazione/modifica ordinaria delle fiche e gli script `fiches:*`.
 - CORS a origini configurate; reset DB solo con flag + token dedicati.
 - Rate limiting in memoria (adeguato a istanza singola Railway).
 - Connessioni Postgres chiuse lato server (riavvio, manutenzione Railway) gestite dal pool: l'API non si ferma e riapre una connessione alla richiesta successiva (test `resilience`).
@@ -128,7 +129,7 @@ npm run membres:reinitialiser -- --email chef@exemple.fr
 ## Stato dei test (ordine di grandezza)
 
 - Test server e unit su auth, password, prices, categories, quantity/costing, CSV, library, ecc.
-- Integration: tenantIsolation, prices, catalogLinks, members, **memberInvites**, exampleData, categories, merge, password, relink, archive, resilience, **emails**.
+- Integration: tenantIsolation, prices, catalogLinks, members, **memberInvites**, exampleData, categories, merge, password, relink, archive, resilience, **emails**, **audit**.
 - E2E Playwright: bibliothèque, fournisseurs, fiche fournisseur, produits, food-cost, enregistrement automatique, import CSV/JSON, non-chiffré, archives, membres, compte, paramètres, premier accès, doublons, **mot de passe oublié**.
 - CI GitHub Actions: lint, test:server, test:unit, compilazione script (`tsconfig.scripts.json`), test:integration, build, **test:e2e** (Chromium, rapporto allegato in caso di errore).
 
@@ -137,7 +138,6 @@ npm run membres:reinitialiser -- --email chef@exemple.fr
 **Ancora aperti (priorità pre-self-serve):**
 
 - Revoca delle sessioni aperte dopo un reset o un cambio password (oggi restano valide fino alla scadenza, token senza stato).
-- Registro di audit per operazioni sensibili (revoca membri, delete, ecc.).
 - Rate limiting su store condiviso (Redis) prima di più istanze backend.
 - Migrazioni DB versionate (oggi schema a avvio con `CREATE/ALTER IF NOT EXISTS`).
 

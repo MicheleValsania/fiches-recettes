@@ -15,6 +15,8 @@ import {
 import { seedExample } from "./exampleData.js";
 import { MANAGER_ROLES, createSitesForCategories, ensureCategorySchema, registerCategoryRoutes } from "./categories.js";
 import { registerMergeRoutes } from "./merge.js";
+import { auditFor, ensureAuditSchema, purgeOldAudit, registerAuditRoutes } from "./audit.js";
+import { withTransaction as withPoolTransaction } from "./transaction.js";
 import { ensureMemberInviteSchema, registerMemberRoutes, registerPublicInviteRoutes } from "./memberInvites.js";
 import { createEmailService, readEmailConfig } from "./email.js";
 import { emailLang, welcomeEmail } from "./emailTemplates.js";
@@ -318,6 +320,10 @@ function tenantId(req) {
   return req.auth.tenantId;
 }
 
+const withTransaction = (work) => withPoolTransaction(pool, work);
+/** Registre des opérations sensibles (server/audit.js), dans la transaction de l'opération. */
+const audit = (req) => auditFor(req, tenantId(req));
+
 function normalizeEmail(value) {
   return String(value || "").trim().toLowerCase();
 }
@@ -545,6 +551,7 @@ async function bootstrapSchema() {
     await ensureCategorySchema(client);
     await ensureMemberInviteSchema(client);
     await ensurePasswordResetSchema(client);
+    await ensureAuditSchema(client);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
@@ -611,12 +618,27 @@ route("get", "/api/fiches", async (req, res) => {
 // Archiver ou restaurer. Renvoie les fiches actives qui l'utilisent comme sous-recette.
 route("patch", "/api/fiches/:id/archive", async (req, res) => {
   if (typeof req.body?.archived !== "boolean") return res.status(400).json({ error: "archived must be a boolean" });
-  const { rows } = await pool.query(
-    `UPDATE fiches SET archived_at = CASE WHEN $3 THEN COALESCE(archived_at, now()) ELSE NULL END
-     WHERE id = $1 AND tenant_id = $2
-     RETURNING archived_at AS "archivedAt"`,
-    [req.params.id, tenantId(req), req.body.archived]
-  );
+  const rows = await withTransaction(async (client) => {
+    const before = await client.query("SELECT title, archived_at FROM fiches WHERE id = $1 AND tenant_id = $2 FOR UPDATE", [
+      req.params.id,
+      tenantId(req),
+    ]);
+    if (!before.rows[0]) return [];
+    const updated = await client.query(
+      `UPDATE fiches SET archived_at = CASE WHEN $3 THEN COALESCE(archived_at, now()) ELSE NULL END
+       WHERE id = $1 AND tenant_id = $2
+       RETURNING archived_at AS "archivedAt"`,
+      [req.params.id, tenantId(req), req.body.archived]
+    );
+    if ((before.rows[0].archived_at !== null) !== req.body.archived) {
+      await audit(req)(client, req.body.archived ? "fiche.archived" : "fiche.restored", {
+        type: "fiche",
+        id: req.params.id,
+        label: before.rows[0].title,
+      });
+    }
+    return updated.rows;
+  });
   if (!rows[0]) return res.status(404).json({ error: "Not found" });
   const { rows: usedBy } = await pool.query(
     `SELECT id, title FROM fiches AS f
@@ -688,12 +710,17 @@ route("post", "/api/account/password", async (req, res) => {
     return;
   }
   loginAttempts.reset(clientKey);
-  await pool.query("UPDATE app_users SET password_hash = $2 WHERE id = $1", [userId, await hashPassword(newPassword)]);
+  const passwordHash = await hashPassword(newPassword);
+  await withTransaction(async (client) => {
+    await client.query("UPDATE app_users SET password_hash = $2 WHERE id = $1", [userId, passwordHash]);
+    await audit(req)(client, "account.password_changed");
+  });
   res.json({ ok: true });
 });
 
 registerCategoryRoutes({ route, pool, tenantId });
 registerMergeRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES });
+registerAuditRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES });
 registerMemberRoutes({ route, pool, tenantId, emailService });
 
 // Étapes de « Premiers pas » (src/components/OnboardingHub.tsx, ONBOARDING_STEP_IDS).
@@ -771,7 +798,13 @@ route("post", "/api/fiches", async (req, res) => {
 });
 
 route("delete", "/api/fiches/:id", async (req, res) => {
-  await pool.query("DELETE FROM fiches WHERE id = $1 AND tenant_id = $2", [req.params.id, tenantId(req)]);
+  await withTransaction(async (client) => {
+    const { rows } = await client.query("DELETE FROM fiches WHERE id = $1 AND tenant_id = $2 RETURNING title", [
+      req.params.id,
+      tenantId(req),
+    ]);
+    if (rows[0]) await audit(req)(client, "fiche.deleted", { type: "fiche", id: req.params.id, label: rows[0].title });
+  });
   res.json({ ok: true });
 });
 
@@ -791,6 +824,7 @@ if (allowDbReset) {
       await client.query("DELETE FROM categories WHERE tenant_id = $1", [targetTenantId]);
       await seedCategories(client, targetTenantId);
       await createSitesForCategories(client, targetTenantId);
+      await audit(req)(client, "data.reset");
       await client.query("COMMIT");
       res.json({ ok: true });
     } catch {
@@ -888,6 +922,9 @@ route("put", "/api/suppliers/:id", async (req, res) => {
     `,
       [supplierId, name, oldName, targetTenantId]
     );
+    if (oldName !== name) {
+      await audit(req)(client, "supplier.renamed", { type: "supplier", id: supplierId, label: name }, { from: oldName, to: name });
+    }
 
     await client.query("COMMIT");
     res.json(rows[0]);
@@ -980,6 +1017,7 @@ route("delete", "/api/suppliers/:id", async (req, res) => {
     );
 
     await client.query("DELETE FROM suppliers WHERE id = $1 AND tenant_id = $2", [supplierId, targetTenantId]);
+    await audit(req)(client, "supplier.deleted", { type: "supplier", id: supplierId, label: rows[0].name });
     await client.query("COMMIT");
     res.json({ ok: true });
   } catch (err) {
@@ -1026,20 +1064,23 @@ function priceSourceFrom(req) {
   return req.body?.priceSource === "csv" ? "csv" : "manual";
 }
 
-async function withTransaction(work) {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await work(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+/** Une ligne de registre par prix changé ; le détail reste dans l'historique des prix. */
+function auditPriceChange(req, client, product, supplierName, previous) {
+  return audit(req)(
+    client,
+    "price.changed",
+    { type: "supplier_product", id: product.id, label: product.name },
+    {
+      supplier: supplierName,
+      from: previous?.unitPrice == null ? null : Number(previous.unitPrice),
+      fromUnit: previous?.unit ?? null,
+      to: product.unitPrice == null ? null : Number(product.unitPrice),
+      toUnit: product.unit ?? null,
+      source: priceSourceFrom(req),
+    }
+  );
 }
+
 
 route("post", "/api/suppliers/:id/products", async (req, res) => {
   const supplierId = req.params.id;
@@ -1057,7 +1098,7 @@ route("post", "/api/suppliers/:id/products", async (req, res) => {
 
   const result = await withTransaction(async (client) => {
     const { rows: suppliers } = await client.query(
-      "SELECT id FROM suppliers WHERE id = $1 AND tenant_id = $2",
+      "SELECT id, name FROM suppliers WHERE id = $1 AND tenant_id = $2",
       [supplierId, targetTenantId]
     );
     if (!suppliers[0]) return null;
@@ -1085,13 +1126,16 @@ route("post", "/api/suppliers/:id/products", async (req, res) => {
     `,
       [id, targetTenantId, supplierId, name, supplierCode, sourcePrice, sourceUnit, unitPrice, unit, now]
     );
-    await recordPriceChange(client, {
+    const priceChanged = await recordPriceChange(client, {
       tenantId: targetTenantId,
       productId: rows[0].id,
       previous: previousRows[0] || null,
       next: { unitPrice, unit },
       source: priceSourceFrom(req),
     });
+    if (priceChanged) {
+      await auditPriceChange(req, client, rows[0], suppliers[0].name, previousRows[0] || null);
+    }
     return rows[0];
   });
   if (!result) return res.status(404).json({ error: "Supplier not found" });
@@ -1111,9 +1155,10 @@ route("put", "/api/suppliers/:id/products/:productId", async (req, res) => {
 
   const result = await withTransaction(async (client) => {
     const { rows: previousRows } = await client.query(
-      `SELECT unit_price AS "unitPrice", unit FROM supplier_products
-       WHERE id = $1 AND supplier_id = $2 AND tenant_id = $3
-       FOR UPDATE`,
+      `SELECT product.unit_price AS "unitPrice", product.unit, supplier.name AS "supplierName"
+       FROM supplier_products AS product JOIN suppliers AS supplier ON supplier.id = product.supplier_id
+       WHERE product.id = $1 AND product.supplier_id = $2 AND product.tenant_id = $3
+       FOR UPDATE OF product`,
       [productId, supplierId, targetTenantId]
     );
     if (!previousRows[0]) return null;
@@ -1131,13 +1176,14 @@ route("put", "/api/suppliers/:id/products/:productId", async (req, res) => {
     `,
       [supplierCode, sourcePrice, sourceUnit, unitPrice, unit, now, productId, supplierId, targetTenantId]
     );
-    await recordPriceChange(client, {
+    const priceChanged = await recordPriceChange(client, {
       tenantId: targetTenantId,
       productId,
       previous: previousRows[0],
       next: { unitPrice, unit },
       source: priceSourceFrom(req),
     });
+    if (priceChanged) await auditPriceChange(req, client, rows[0], previousRows[0].supplierName, previousRows[0]);
     return rows[0];
   });
   if (!result) return res.status(404).json({ error: "Not found" });
@@ -1214,16 +1260,34 @@ route("get", "/api/price-changes", async (req, res) => {
 });
 
 route("post", "/api/price-changes/:changeId/acknowledge", async (req, res) => {
-  const { rows } = await pool.query(
-    `UPDATE supplier_product_price_history
-     SET acknowledged_at = COALESCE(acknowledged_at, now())
-     WHERE id = $1 AND tenant_id = $2
-     RETURNING id, acknowledged_at AS "acknowledgedAt"`,
-    [req.params.changeId, tenantId(req)]
-  );
+  const rows = await withTransaction(async (client) => {
+    const { rows: changed } = await client.query(
+      `UPDATE supplier_product_price_history AS history
+       SET acknowledged_at = COALESCE(history.acknowledged_at, now())
+       FROM supplier_product_price_history AS previous
+       JOIN supplier_products AS product ON product.id = previous.supplier_product_id
+       WHERE history.id = $1 AND history.tenant_id = $2 AND previous.id = history.id
+       RETURNING history.id, history.acknowledged_at AS "acknowledgedAt",
+                 previous.acknowledged_at IS NULL AS "newlyAcknowledged",
+                 product.id AS "productId", product.name AS "productName"`,
+      [req.params.changeId, tenantId(req)]
+    );
+    if (changed[0]?.newlyAcknowledged) {
+      await audit(req)(
+        client,
+        "price.change_acknowledged",
+        { type: "supplier_product", id: changed[0].productId, label: changed[0].productName },
+        { priceChangeId: changed[0].id }
+      );
+    }
+    return changed;
+  });
   if (!rows[0]) return res.status(404).json({ error: "Not found" });
-  res.json(rows[0]);
+  res.json({ id: rows[0].id, acknowledgedAt: rows[0].acknowledgedAt });
 });
+
+const countByStatus = (results) =>
+  results.reduce((counts, item) => ({ ...counts, [item.status]: (counts[item.status] || 0) + 1 }), {});
 
 /** Service-only bulk endpoints: returns the updates array, or null after answering with an error. */
 function serviceUpdatesOrReject(req, res, maxUpdates) {
@@ -1254,20 +1318,30 @@ route("get", "/api/integration/catalog", async (req, res) => {
 route("post", "/api/integration/supplier-product-codes", async (req, res) => {
   const updates = serviceUpdatesOrReject(req, res, MAX_SERVICE_CODE_UPDATES);
   if (!updates) return;
-  const outcome = await withTransaction((client) => applyServiceCodeUpdates(client, { tenantId: tenantId(req), updates }));
+  const outcome = await withTransaction(async (client) => {
+    const result = await applyServiceCodeUpdates(client, { tenantId: tenantId(req), updates });
+    await audit(req)(client, "catalog.codes_synced", null, { received: updates.length, ...countByStatus(result.results) });
+    return result;
+  });
   res.json({ ok: true, ...outcome });
 });
 
 route("post", "/api/integration/supplier-prices", async (req, res) => {
   const updates = serviceUpdatesOrReject(req, res, MAX_SERVICE_PRICE_UPDATES);
   if (!updates) return;
-  const outcome = await withTransaction((client) =>
-    applyServicePriceUpdates(client, {
+  const outcome = await withTransaction(async (client) => {
+    const result = await applyServicePriceUpdates(client, {
       tenantId: tenantId(req),
       updates,
       thresholdPct: priceChangeAlertPct,
-    })
-  );
+    });
+    await audit(req)(client, "price.synced", null, {
+      received: updates.length,
+      ...result.summary,
+      flagged: result.results.filter((item) => item.flagged).length,
+    });
+    return result;
+  });
   res.json({ ok: true, threshold_pct: priceChangeAlertPct, ...outcome });
 });
 
@@ -1357,6 +1431,9 @@ route("put", "/api/suppliers/:id/products/:productId/name", async (req, res) => 
     `,
       [productId, name, supplierId, oldName, targetTenantId]
     );
+    if (oldName !== name) {
+      await audit(req)(client, "product.renamed", { type: "supplier_product", id: productId, label: name }, { from: oldName, to: name });
+    }
 
     await client.query("COMMIT");
     res.json(rows[0]);
@@ -1375,10 +1452,19 @@ route("put", "/api/suppliers/:id/products/:productId/name", async (req, res) => 
 route("delete", "/api/suppliers/:id/products/:productId", async (req, res) => {
   const supplierId = req.params.id;
   const productId = req.params.productId;
-  await pool.query(
-    "DELETE FROM supplier_products WHERE id = $1 AND supplier_id = $2 AND tenant_id = $3",
-    [productId, supplierId, tenantId(req)]
-  );
+  await withTransaction(async (client) => {
+    const { rows } = await client.query(
+      `DELETE FROM supplier_products AS product USING suppliers AS supplier
+       WHERE product.id = $1 AND product.supplier_id = $2 AND product.tenant_id = $3 AND supplier.id = product.supplier_id
+       RETURNING product.name, supplier.name AS "supplierName"`,
+      [productId, supplierId, tenantId(req)]
+    );
+    if (rows[0]) {
+      await audit(req)(client, "product.deleted", { type: "supplier_product", id: productId, label: rows[0].name }, {
+        supplier: rows[0].supplierName,
+      });
+    }
+  });
   res.json({ ok: true });
 });
 
@@ -1391,8 +1477,20 @@ app.use((error, _req, res, next) => {
   res.status(500).json({ ok: false, error: "internal_error" });
 });
 
+// Registre : lignes de plus de AUDIT_RETENTION_DAYS jours supprimées au démarrage puis chaque jour.
+const AUDIT_PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+async function purgeAuditQuietly() {
+  try {
+    await purgeOldAudit(pool);
+  } catch (error) {
+    console.error("[audit] purge failed", error?.message || error);
+  }
+}
+
 export async function startServer(port = PORT) {
   await bootstrapSchema();
+  await purgeAuditQuietly();
+  setInterval(purgeAuditQuietly, AUDIT_PURGE_INTERVAL_MS).unref();
   return new Promise((resolve, reject) => {
     const server = app.listen(port, () => {
       console.log(`DB server running on http://localhost:${server.address().port}`);

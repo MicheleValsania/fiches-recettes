@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
-import type { Lang } from "../i18n";
+import { fillTemplate, type Lang } from "../i18n";
+import AuditPanel from "./AuditPanel";
 import MembersPanel from "./MembersPanel";
 import {
   ApiError,
@@ -125,8 +126,7 @@ const copies = {
   },
 } satisfies Record<Lang, Record<string, string>>;
 
-const fill = (text: string, values: Record<string, string | number>) =>
-  text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ""));
+const fill = fillTemplate;
 
 export default function SettingsPage({ lang, onBack, onNameChange }: Props) {
   const c = copies[lang];
@@ -387,6 +387,7 @@ export default function SettingsPage({ lang, onBack, onNameChange }: Props) {
       </fieldset>
 
       {canManage ? <MembersPanel lang={lang} /> : null}
+      {canManage ? <AuditPanel lang={lang} /> : null}
 
       {pendingDelete ? (
         <div className="setup-backdrop no-print" role="presentation">

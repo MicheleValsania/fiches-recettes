@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import type { Lang } from "../i18n";
+import { fillTemplate, type Lang } from "../i18n";
 import {
   ApiError,
   createInvite,
@@ -106,7 +106,7 @@ const copies = {
   },
 };
 
-const fill = (text: string, values: Record<string, string>) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
+const fill = fillTemplate;
 const inviteLink = (token: string) => `${window.location.origin}/?invite=${encodeURIComponent(token)}`;
 
 export default function MembersPanel({ lang }: { lang: Lang }) {

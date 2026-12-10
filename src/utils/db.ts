@@ -1,5 +1,6 @@
 import type { FicheTechnique } from "../types/fiche";
 import { API_BASE, apiFetch } from "./apiBase";
+import type { AuditEntry } from "./auditText";
 
 export async function saveFicheToDb(fiche: FicheTechnique) {
   const res = await apiFetch(`${API_BASE}/fiches`, {
@@ -106,6 +107,15 @@ export const revokeInvite = (id: string) => sendJson<{ ok: true }>(`/members/inv
 export const updateMemberRole = (userId: string, role: MemberRole) =>
   sendJson<{ ok: true; role: MemberRole }>(`/members/${encodeURIComponent(userId)}`, "PATCH", { role });
 export const removeMember = (userId: string) => sendJson<{ ok: true }>(`/members/${encodeURIComponent(userId)}`, "DELETE");
+
+// --- Registre des opérations sensibles (propriétaire et administrateurs, lecture seule) ---
+
+export type { AuditEntry } from "./auditText";
+export const listAudit = (before?: string | null) =>
+  sendJson<{ entries: AuditEntry[]; nextBefore: string | null; retentionDays: number }>(
+    `/audit${before ? `?before=${encodeURIComponent(before)}` : ""}`,
+    "GET"
+  );
 
 export const getSettings = () => sendJson<Settings>("/settings", "GET");
 export const updateSettings = (name: string) => sendJson<{ name: string }>("/settings", "PATCH", { name });

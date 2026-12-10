@@ -1071,10 +1071,15 @@ export function getInitialLang(): Lang {
   return "it";
 }
 
+/** Remplace les {jetons} d'un texte. Jeton sans valeur : vide, ou laissé tel quel avec keepMissing. */
+export function fillTemplate(template: string, vars: TranslationVars, keepMissing = false): string {
+  return template.replace(/\{(\w+)\}/g, (_, token: string) => String(vars[token] ?? (keepMissing ? `{${token}}` : "")));
+}
+
 export function t(lang: Lang, key: TranslationKey, vars?: TranslationVars): string {
   const template = messages[lang][key] ?? messages.it[key] ?? String(key);
   if (!vars) return template;
-  return template.replace(/\{(\w+)\}/g, (_, token: string) => String(vars[token] ?? `{${token}}`));
+  return fillTemplate(template, vars, true);
 }
 
 export const localeByLang: Record<Lang, string> = {
