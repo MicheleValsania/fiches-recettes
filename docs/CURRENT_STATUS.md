@@ -72,7 +72,6 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 
 **Prodotto**
 - Allergeni non dedotti dai prodotti; nessuna conversione peso ↔ volume (densità).
-- L'anteprima può dire « completo » quando una sotto-ricetta è costata solo in parte (l'API invece risponde `complete: false`).
 - Nessuna gestione di stock, ordini o vendite (fuori perimetro: [`00_PRODUCT_SCOPE.md`](00_PRODUCT_SCOPE.md)).
 
 **CookOps**

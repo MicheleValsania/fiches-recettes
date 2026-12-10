@@ -115,7 +115,7 @@ Calcolato con gli stessi moduli dell'anteprima (`src/utils/ficheCostReport.ts`).
 
 - `complete: false` → `food_cost_pct`, `gross_margin_ht`, `multiplier` sono `null`; `minimum_food_cost_pct` è solo un limite inferiore.
 - `incomplete[].reason`: `no_supplier`, `no_product`, `no_price`, `no_qty`, `ambiguous_qty`, `missing_unit`, `unknown_unit`, `unit_mismatch`, `sub_recipe` (con `missing[]`: le righe senza prezzo della sotto-ricetta).
-- Una sotto-ricetta con costo solo parziale rende la fiche `complete: false`, anche se la riga ha un costo.
+- Una sotto-ricetta con costo solo parziale rende la fiche `complete: false`, anche se la riga ha un costo; l'anteprima dell'app applica la stessa regola (« Coût partiel »).
 - `not_costed[]`: righe escluse di proposito (acqua, sale…), costo 0, non rendono il costo incompleto.
 - `unit_cost`: costo di un'unità della resa (`batchYieldQty`/`batchYieldUnit`), per l'uso come sotto-ricetta.
 
