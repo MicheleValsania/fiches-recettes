@@ -1,108 +1,79 @@
-﻿# Data Model and Contracts
+﻿# Modello dei dati
 
-Last updated: 2026-02-26
+Ultimo aggiornamento: 10 dicembre 2026 · Fonti: `src/types/fiche.ts`, `ensure*Schema` in `server/*.js`, `src/utils/exportV11.ts`.
 
-## Goal
-Define one clear semantic contract for fiche metadata, especially HACCP/storage/label fields.
+## 1. Tabelle PostgreSQL
 
-## Canonical entities
-- `FicheTechnique`
-- `HaccpProfile`
-- `StorageProfile`
-- `LabelHints`
+Tutte le tabelle di dati hanno `tenant_id`; il server filtra ogni lettura e scrittura per tenant.
 
-Reference implementation:
-- `src/types/fiche.ts`
-- `src/components/FicheForm.tsx`
-- `src/utils/exportV11.ts`
+| Tabella | Contenuto | Definita in |
+|---|---|---|
+| `tenants` | stabilimenti (nome, slug, categorie impostate) | `index.js` |
+| `app_users` | account (e-mail unica, nome, hash `scrypt`, attivo) | `index.js` |
+| `tenant_memberships` | utente ↔ stabilimento, ruolo | `index.js` |
+| `user_onboarding_progress` | primi passi per utente e tenant | `index.js` |
+| `fiches` | fiche: `title`, `data` (JSON `FicheTechnique`), `archived_at` | `index.js` |
+| `categories`, `sites` | categorie e punti vendita | `categories.js` |
+| `suppliers`, `supplier_products` | fornitori; prodotti con codice, prezzo d'origine, prezzo operativo `unit_price`/`unit` | `index.js` |
+| `supplier_product_price_history` | ogni variazione di prezzo: prima/dopo, fonte (`manual`, `csv`, `cookops`), segnalazione, presa visione | `prices.js` |
+| `member_invites` | inviti nominativi (hash del token, ruolo, scadenza, uso, revoca) | `memberInvites.js` |
+| `password_resets` | link di nuova password (hash, scadenza 60 min, uso) | `passwordReset.js` |
+| `audit_log` | registro delle operazioni sensibili (autore, azione, oggetto, dettagli), 12 mesi | `audit.js` |
 
-## Field semantics (critical clarification)
+Nessuna migrazione versionata: ogni tabella è creata o completata all'avvio (`IF NOT EXISTS`).
 
-### 1) `haccpProfiles`: process controls
-Use for process-level HACCP context and controls, not for label layout.
+## 2. La fiche (`FicheTechnique`)
 
-Core fields to keep as operational:
-- `process`
-- `packaging`
-- `coreTempC` (if relevant)
-- `holdTimeMin` (if relevant)
-- `notes`
+Salvata intera nel campo `fiches.data`.
 
-Secondary fields (allowed, but avoid duplicating storage logic):
-- `tempMinC`, `tempMaxC`
-- `shelfLifeValue`, `shelfLifeUnit`
-- `dlcType`, `startPoint`
+| Campo | Significato |
+|---|---|
+| `id`, `title`, `createdAt`, `updatedAt` | identità |
+| `category`, `categoryId` | categoria (nome conservato per anteprima ed export; id per Paramètres) |
+| `portions` | numero di porzioni |
+| `batchYieldQty`, `batchYieldUnit` | quantità prodotta (es. 5 l di fondo); serve quando la fiche è una sotto-ricetta |
+| `sellingPriceTtc`, `vatRatePct` | prezzo a porzione IVA inclusa; IVA (default 10) |
+| `ingredients[]` | righe, sotto |
+| `steps[]`, `equipment[]`, `allergens[]`, `notes` | procedimento, attrezzatura, allergeni (a mano), note |
+| `haccpProfiles[]`, `storageProfiles[]`, `labelHints` | § 4 |
 
-Rule: if shelf life is needed for labeling/export, prefer `storageProfiles` as source of truth.
+### Riga ingrediente (`IngredientLine`)
 
-### 2) `storageProfiles`: conservation and DLC/DDM basis
-Use as canonical source for conservation and date policy.
+| Campo | Significato |
+|---|---|
+| `name`, `displayName` | nome del prodotto / nome mostrato |
+| `qty` | quantità **netta** in testo libero (« 200 g », « 1/2 kg », « 2 x 250 g »); letta da `parseQuantity` |
+| `note` | nota libera |
+| `supplier`, `supplierId`, `supplierProductId`, `supplierCode` | collegamento al catalogo |
+| `unitPrice`, `unitPriceUnit` | prezzo scritto nella riga, usato solo se il catalogo non dà un prezzo |
+| `subFicheId` | la riga è un'altra fiche (sotto-ricetta) |
+| `yieldPct` | resa utile dopo pulizia; costo = prezzo × `qty` ÷ (`yieldPct` / 100) |
+| `notCosted` | esclusa di proposito dal costo (acqua, sale): vale 0 e non rende il costo incompleto |
 
-Core fields:
-- `id`
-- `mode`
-- `tempMinC`, `tempMaxC`
-- `shelfLifeValue`, `shelfLifeUnit`
-- `dlcType`
-- `startPoint`
-- `notes`
+## 3. Regole di calcolo
 
-Advanced fields:
-- `allowedTransformations`
-- `source`
+Un solo codice per app e API: `src/utils/costing.ts`, `catalog.ts`, `subRecipeCosts.ts`, `ficheCostReport.ts`.
 
-Rule: label default profile must reference a valid `storageProfiles[].id`.
+1. **Prezzo di una riga**: il prodotto collegato (`supplierProductId`), altrimenti fornitore (id, o nome) + nome del prodotto, confrontati con `normalizeName` (minuscole, senza accenti né punteggiatura). Una sotto-ricetta usa il proprio costo unitario.
+2. **Unità**: conversioni dentro la stessa famiglia (kg/g, l/cl/ml, pc). Famiglie diverse → `unit_mismatch`, nessun costo.
+3. **Sotto-ricetta**: costo totale ÷ `batchYieldQty` (nell'unità della resa) o ÷ porzioni (`pc`). Cicli e più di 5 livelli sono segnalati, mai seguiti.
+4. **Fiche completa**: tutte le righe hanno un costo (o sono `notCosted`). Con un costo incompleto l'API non dà percentuali definitive.
+5. **Margine**: prezzo HT = TTC ÷ (1 + IVA/100); food cost % = costo porzione ÷ prezzo HT; coefficiente = prezzo HT ÷ costo porzione.
 
-### 3) `labelHints`: rendering hints only
-Use only for label presentation/templating hints, not regulatory logic.
+Contratto della risposta: [`API.md`](API.md) § Contratto del food cost.
 
-Core fields:
-- `labelType`
-- `displayName`
-- `legalName`
-- `allergenDisplayMode`
-- `allergenManualText`
-- `defaultStorageProfileId`
-- `showInternalLot`
-- `showSupplierLot`
-- `showTempRange`
-- `qrTarget`
+## 4. HACCP, conservazione, etichette
 
-Optional fields:
-- `productionLabel`
-- `dlcLabel`
-- `templateHint`
+Decisione del 26 febbraio 2026, ancora valida:
 
-Rule: `labelHints` does not replace storage/process data.
+- **`storageProfiles`** è la fonte di verità per conservazione e DLC/DDM: `mode`, `tempMinC`/`tempMaxC`, `shelfLifeValue`/`shelfLifeUnit`, `dlcType`, `startPoint`; avanzati `allowedTransformations`, `source`.
+- **`haccpProfiles`** descrive il controllo di processo: `process`, `packaging`, `coreTempC`, `holdTimeMin`, `notes`. I campi di durata ripetuti qui sono ammessi ma non vanno usati per le etichette.
+- **`labelHints`** dà solo indicazioni di presentazione: `labelType`, `displayName`, `legalName`, `allergenDisplayMode`/`allergenManualText`, `defaultStorageProfileId` (deve esistere in `storageProfiles`), lotti, intervallo di temperatura, `qrTarget`, `templateHint`.
 
-## Practical UI profile (proposed)
+Nell'editor i campi non essenziali stanno sotto « Afficher avancé ».
 
-### Basic mode (default visible)
-- Storage profile: mode, temp range, shelf life, unit, DLC/DDM, start point.
-- Label hints: label type, display name, allergens mode/manual text, default storage profile, lot toggles, temp toggle.
-- HACCP: process + packaging + notes.
+## 5. Export JSON v1.1
 
-### Advanced mode (collapsed)
-- HACCP extra numbers (core temp, hold time, duplicate shelf-life inputs)
-- Storage advanced (`allowedTransformations`, `source`)
-- Label template internals (`templateHint`, custom date labels)
+Busta: `export_version`, `exported_at`, `source_app`, `fiches[]`, `warnings[]`. Campi in snake_case, avvisi su numeri e date non leggibili e sul profilo di conservazione predefinito. Aggiunte compatibili: `ingredients[].sub_fiche_id`, `yield_pct`, `not_costed`; `batch_yield {value, unit}`, `selling_price {ttc, vat_rate_pct}`. Le fiche archiviate sono escluse dall'export verso CookOps.
 
-## Export contract status
-Current JSON export v1.1 maps all three blocks and validates:
-- numeric parse warnings
-- date parse warnings
-- default storage profile reference consistency
-
-Source: `src/utils/exportV11.ts`.
-
-## Migration plan (soft, no data break)
-1. Keep existing stored fields compatible.
-2. Update docs and team conventions immediately.
-3. In UI, move non-essential fields under "Advanced".
-4. In export, keep all fields but mark duplicated semantics as legacy in docs.
-5. Later, optionally deprecate duplicated HACCP shelf-life fields after usage audit.
-
-## Decision log (2026-02-26)
-- `storageProfiles` is the canonical source for DLC/DDM and conservation display defaults.
-- `haccpProfiles` focuses on process-level control context.
-- `labelHints` is a rendering hint layer.
+Fonte: `src/utils/exportV11.ts`. Uso da parte di CookOps: [`COOKOPS_INTEGRATION_CONTRACT.md`](COOKOPS_INTEGRATION_CONTRACT.md).

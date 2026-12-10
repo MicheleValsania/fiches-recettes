@@ -1,22 +1,25 @@
-﻿# Documentation Index
+# Documentazione
 
-Last updated: 2026-12-03
+Ultimo aggiornamento: 10 dicembre 2026
 
-This folder is the single source of truth for product, operations, data contracts, and roadmap.
+Lingua: italiano, tranne il contratto CookOps (inglese, condiviso con il repository CookOps). La guida per gli utenti e le pagine legali sono in francese, in `public/`.
 
-## Core docs
-- `CURRENT_STATUS.md`: verified production snapshot, deployed capabilities, data safety, and known gaps.
-- `00_PRODUCT_SCOPE.md`: product scope, target users, principles, in/out of scope.
-- `01_OPERATIONS_RUNBOOK.md`: local setup, daily operations, backup/import/export, troubleshooting.
-- `02_DATA_MODEL_AND_CONTRACTS.md`: fiche data model and field-level semantics (HACCP/storage/label).
-- `03_ROADMAP.md`: current priorities and phased evolution.
-- `COOKOPS_INTEGRATION_CONTRACT.md`: integration contract between CookOps and fiches-recettes.
-- `EMAIL.md`: transactional e-mails (invitations, password reset, welcome), provider-independent service, Railway variables.
-- `04_ANALISI_MIGLIORAMENTI.md`: analisi del 3/12/2026 – priorità di sviluppo (margine, storico prezzi, rese, sotto-ricette) e confronto con il mercato.
+## Quale documento
 
-## Legal
-- `LEGAL/README.md`
-- Root policy: `../TRADEMARK_POLICY.md`
+| Documento | Contenuto | Quando aggiornarlo |
+|---|---|---|
+| [`CURRENT_STATUS.md`](CURRENT_STATUS.md) | cosa c'è in produzione, sicurezza, limiti noti | a ogni PR che cambia una funzione o un limite |
+| [`00_PRODUCT_SCOPE.md`](00_PRODUCT_SCOPE.md) | cos'è il prodotto, per chi, cosa resta fuori | quando cambia il perimetro |
+| [`01_OPERATIONS_RUNBOOK.md`](01_OPERATIONS_RUNBOOK.md) | architettura, variabili, deploy, backup, ripristino, comandi, test | nuova variabile, script o procedura |
+| [`02_DATA_MODEL_AND_CONTRACTS.md`](02_DATA_MODEL_AND_CONTRACTS.md) | tabelle, campi della fiche, regole di calcolo, export v1.1 | nuova tabella o nuovo campo |
+| [`03_ROADMAP.md`](03_ROADMAP.md) | fatto, adesso, dopo | quando un passo è unito o l'ordine cambia |
+| [`API.md`](API.md) | endpoint, ruoli, contratto del food cost, errori | nuova route o modifica di una risposta |
+| [`COOKOPS_INTEGRATION_CONTRACT.md`](COOKOPS_INTEGRATION_CONTRACT.md) | scambi con CookOps (EN) | cambio di un endpoint di servizio o del formato di export |
+| [`EMAIL.md`](EMAIL.md) | e-mail transazionali, Resend, verifica | cambio di provider o di e-mail |
+| [`LEGAL/README.md`](LEGAL/README.md) | licenza, marchio, pagine legali | nuovo sotto-incaricato |
+| [`archive/`](archive/README.md) | documenti storici | – |
 
-## Archive
-Legacy, historical, and campaign/prompt notes are kept in `archive/`.
+## Fuori dal repository
+
+- *Specifica MCP v1.3* (Claude Docs, progetto « fiches recettes »): architettura, sicurezza e ordine di lavoro dell'MCP.
+- *Fiches da sistemare* (PDF): le 64 righe di dati da correggere a mano.

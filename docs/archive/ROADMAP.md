@@ -2,22 +2,22 @@
 
 ## Contesto
 - Prodotto in uso reale per la ristorazione (camping, ~3M fatturato annuo ristorazione).
-- Priorit‡: stabilit‡, zero interruzioni, miglioramenti progressivi.
+- Priorit√†: stabilit√†, zero interruzioni, miglioramenti progressivi.
 
 ## Obiettivi
-1. Stabilizzare líapp attuale (Postgres + backend + frontend) senza blocchi operativi.
+1. Stabilizzare l‚Äôapp attuale (Postgres + backend + frontend) senza blocchi operativi.
 2. Preparare una versione desktop installabile (offline) per Windows.
 3. Valutare migrazione a SQLite e packaging Mac quando pronta.
 4. Eventuale evoluzione verso multi-utente/cloud.
 
 ---
 
-## Fase 1 ó Stabilit‡ immediata (1ñ2 settimane)
+## Fase 1 ‚Äî Stabilit√† immediata (1‚Äì2 settimane)
 **Focus:** eliminare bug critici, migliorare flussi chiave.
 - Import CSV stabile (fornitori/prodotti).
 - Rinominare/eliminare fornitori e prodotti senza perdere riferimenti.
 - Backup automatici verificati.
-- Pulizia UI (layout pi˘ funzionale).
+- Pulizia UI (layout pi√π funzionale).
 
 **Criteri di uscita:**
 - Nessun blocco operativo per almeno 7 giorni consecutivi.
@@ -26,20 +26,20 @@
 
 ---
 
-## Fase 2 ó Desktop Windows (beta)
-**Focus:** rendere líapp installabile senza competenze tecniche.
+## Fase 2 ‚Äî Desktop Windows (beta)
+**Focus:** rendere l‚Äôapp installabile senza competenze tecniche.
 - Packaging desktop (Electron o Tauri).
 - DB locale: **SQLite** (file locale, backup semplice).
 - Installer Windows (eseguibile).
 
 **Criteri di uscita:**
-- Installazione ìone-clickî.
-- Nessun requisito tecnico per líutente.
+- Installazione ‚Äúone-click‚Äù.
+- Nessun requisito tecnico per l‚Äôutente.
 - Dati salvati localmente e backup testato.
 
 ---
 
-## Fase 3 ó Consolidamento & Mac
+## Fase 3 ‚Äî Consolidamento & Mac
 **Focus:** rendere il prodotto multipiattaforma.
 - Build Mac (eventuale firma Apple).
 - Documentazione utente semplificata.
@@ -47,7 +47,7 @@
 
 ---
 
-## Fase 4 ó Evoluzione futura (opzionale)
+## Fase 4 ‚Äî Evoluzione futura (opzionale)
 **Solo se serve multi-utente o accesso remoto.**
 - Migrazione a DB condiviso (Postgres cloud o server interno).
 - Autenticazione utenti.
@@ -62,17 +62,17 @@
 
 **Postgres**
 - Pro: scalabile, multi-utente.
-- Contro: pi˘ complesso da distribuire offline.
+- Contro: pi√π complesso da distribuire offline.
 
 ---
 
 ## Prossimi passi suggeriti
-1. Finalizzare la stabilit‡ (bugfix + flussi import/fornitori).
-2. Decidere momento ìgiustoî per passaggio a SQLite.
+1. Finalizzare la stabilit√† (bugfix + flussi import/fornitori).
+2. Decidere momento ‚Äúgiusto‚Äù per passaggio a SQLite.
 3. Preparare prototipo desktop Windows.
 
 ## Integrazione Pennylane (sviluppo futuro)
-**Obiettivo:** import periodico di fatture fornitori (solo ingredienti) da Pennylane verso líapp.
+**Obiettivo:** import periodico di fatture fornitori (solo ingredienti) da Pennylane verso l‚Äôapp.
 
 ### Prerequisiti
 - Token Company API (v2) con permessi in lettura.
@@ -85,12 +85,12 @@
 4. Mapping fornitori/prodotti verso listino locale.
 
 ### Opzioni di scelta (da offrire in UI)
-- Selezione **categoria** (es. ìIngredientiî).
+- Selezione **categoria** (es. ‚ÄúIngredienti‚Äù).
 - Selezione **fornitori** inclusi.
 - Frequenza: giornaliero / settimanale / manuale.
-- Modalit‡ import: **solo nuove** / **tutte** (con sovrascrittura).
+- Modalit√† import: **solo nuove** / **tutte** (con sovrascrittura).
 
 ### Note operative
 - Per ora le categorie ingredienti sono presenti su un altro ristorante: serve mappatura coerente.
-- Elenco fornitori ingredienti Ë abbastanza stabile: utile per filtro iniziale.
+- Elenco fornitori ingredienti √® abbastanza stabile: utile per filtro iniziale.
 

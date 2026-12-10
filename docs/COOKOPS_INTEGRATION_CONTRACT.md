@@ -1,38 +1,28 @@
 # CookOps Integration Contract
 
-Last updated: 2026-02-26
+Last updated: 2026-12-10
 
 ## Scope
 This document defines how `cookops` and `fiches-recettes` should exchange data with stable IDs and predictable behavior.
 
 ## Roles
-- `cookops`: master for inventory, supplier catalogs, invoice/BL extraction, receiving controls, reconciliations.
-- `fiches-recettes`: authoring and execution layer for recipes/fiches and food-cost computation.
+- `fiches-recettes`: owner of the supplier/product catalog (names, supplier codes, operational prices), of the
+  fiches and of the theoretical food cost.
+- `cookops`: invoices and delivery notes, receiving controls, reconciliations. It sends the **real purchase price**
+  of validated invoice lines and the supplier codes it has confirmed; it reads fiches (JSON v1.1) to compute
+  purchase quantities.
 
 ## Core integration principle
-Use stable product identity from `cookops` into fiche ingredients:
-- `supplierId`
-- `supplierProductId`
+Fiches ids (`supplierId`, `supplierProductId`) are stable and are the link keys. CookOps links its own products
+to Fiches products once (suggested by name, confirmed by a person), then uses the supplier code or
+`fiches_product_id`. Prices are never matched by product name.
 
-When these IDs are present, food-cost lookup in `fiches-recettes` is deterministic.
-
-## Current backend API surface (`fiches-recettes`)
-- `GET /api/health`
-- `GET /api/fiches` (active fiches only; `?archived=only` for archived ones, `?archived=include` for all, each with `archivedAt`)
-- `GET /api/fiches/:id` (archived fiches included: sub-recipes keep resolving)
-- `PATCH /api/fiches/:id/archive` (`{ "archived": true|false }`; returns `archivedAt` and `usedBy`, the active fiches using it as a sub-recipe)
-- `POST /api/fiches` (upsert by `id`)
-- `DELETE /api/fiches/:id`
-- `GET /api/categories`
-- `GET /api/suppliers`
-- `POST /api/suppliers`
-- `PUT /api/suppliers/:id`
-- `DELETE /api/suppliers/:id`
-- `GET /api/suppliers/:id/products`
-- `POST /api/suppliers/:id/products`
-- `PUT /api/suppliers/:id/products/:productId`
-- `PUT /api/suppliers/:id/products/:productId/name`
-- `DELETE /api/suppliers/:id/products/:productId`
+## Authentication and API reference
+- CookOps calls Fiches with `X-Service-Token: <FICHES_SERVICE_TOKEN>` (same value as CookOps' `FICHES_API_SERVICE_TOKEN`).
+  It always works in the tenant `DEFAULT_TENANT_ID`; it never chooses a tenant.
+- User sessions cannot call the `/api/integration/*` endpoints (403).
+- Full endpoint list, roles and the food-cost response contract: [`API.md`](API.md) (Italian).
+- Every service write (prices, product codes) is recorded in the operations log (`audit_log`, author `service`).
 
 ## Canonical fiche structure
 Entity: `FicheTechnique`
@@ -60,23 +50,20 @@ Price matching order for each ingredient:
 2. fallback `ingredient.supplierId + normalized(ingredient.name)`
 3. fallback `normalized(ingredient.supplier) + normalized(ingredient.name)`
 
-Normalization removes case/diacritics and normalizes spaces/symbols.
+Names are compared with `normalizeName` from `src/utils/nameMatch.ts` (lower case, no accents, no punctuation,
+single spaces): « Crème 35% » = « Crème 35 % ». The API, the app and `npm run fiches:relier` use the same function
+(since December 2026, PR #40). The computed cost is also available from the API: `GET /api/fiches/:id/costing`.
 
-## Integration requirements for CookOps
-1. Keep supplier IDs and supplier-product IDs stable over time.
-2. Push supplier catalog updates to `fiches-recettes` via supplier/product endpoints.
-3. Ensure each fiche ingredient sent from `cookops` includes:
-   - `supplierId`
-   - `supplierProductId`
-   - canonical product `name`
-4. Keep `unitPrice/unit` updated in supplier products (operational cost baseline).
-5. Use fiche upsert (`POST /api/fiches`) for final recipe payload persistence.
-
-## Recommended sync flow
-1. `cookops` creates/updates supplier and supplier_products in `fiches-recettes`.
-2. `cookops` sends fiche payloads with mapped ingredient references.
-3. `fiches-recettes` computes food-cost from synchronized catalog values.
-4. `fiches-recettes` exports JSON v1.1 for downstream analytics/ingest validation.
+## Sync flow (current)
+1. CookOps reads the catalog: `GET /api/integration/catalog`.
+2. A person confirms the links in CookOps; CookOps writes the missing supplier codes:
+   `POST /api/integration/supplier-product-codes` (never overwrites an existing code).
+3. For every validated invoice, CookOps pushes the prices: `POST /api/integration/supplier-prices`.
+   Fiches converts units, keeps the history and flags large variations.
+4. Fiches computes the food cost from its catalog (app and `GET /api/fiches/:id/costing`).
+5. CookOps reads the fiches, automatically through this API with the service token (`GET /api/fiches`, active
+   fiches only) or from a JSON v1.1 export file, stores snapshots, expands sub-recipes and computes purchase
+   quantities.
 
 ## JSON v1.1 export (recommended machine contract)
 Envelope fields:
@@ -103,19 +90,11 @@ Important fiche-level fields in export:
 - Keep `unitPrice/unit` operationally consistent for each product.
 - Validate non-empty `id` on fiche and product entities.
 
-## Known gaps (current app)
-- No auth/versioning on API.
-- No pagination.
-- No dedicated endpoint for aggregated demand by service window.
-- Limited server-side schema validation.
-
-## Next integration milestones
-1. Add API versioning (`/api/v1/...`) and token auth.
-2. Add bulk upsert endpoints for suppliers/products/fiches.
-3. Add endpoint to compute required quantities from selected fiches:
-   - input: fiches + quantities
-   - output: aggregated supplier-product requirements
-4. Add provenance metadata (`source_system`, `source_event_id`, `synced_at`).
+## Known gaps
+- No API versioning (`/api/v1`) and no pagination on lists.
+- Error bodies are not yet uniform (`{ error }` on older routes, `{ ok, code, message }` on newer ones).
+- No endpoint for aggregated purchase quantities from fiches × portions yet (planned as MCP `build_order_list`).
+- After merging two duplicate products in Fiches, CookOps links to the removed product must be redone in CookOps.
 
 ## Minimal payload examples
 Create/update supplier:
@@ -174,7 +153,7 @@ the owner of the product catalog and of the theoretical food cost.
 ```
 
 Rules:
-- Product resolution: `fiches_product_id`, otherwise supplier (id or normalized name) + `source_code`
+- Product resolution: `fiches_product_id`, otherwise supplier (id or `normalizeName`) + `source_code`
   (case and spaces ignored). Never by product name. Several matches → `ambiguous`.
 - The price is converted to the product unit (kg/g, l/cl/ml; pc ↔ measure through `pack_qty`/`pack_unit`).
   Incompatible units → `unit_mismatch`, the product is not touched.
