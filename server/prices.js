@@ -1,5 +1,12 @@
 import crypto from "node:crypto";
 
+// Une seule normalisation des noms pour l'application, l'API et les scripts (Specifica MCP v1.3, 4.2) :
+// minuscules, sans accents ni ponctuation. « Crème 35% » = « Crème 35 % ».
+import { normalizeName as normalizeSharedName } from "../src/utils/nameMatch.ts";
+
+/** normalizeName de l'application, tolérant une valeur absente (lignes venues de la base ou de CookOps). */
+export const normalizeName = (value) => normalizeSharedName(String(value ?? ""));
+
 export const PRICE_SOURCES = ["manual", "csv", "cookops"];
 export const MAX_SERVICE_PRICE_UPDATES = 500;
 
@@ -36,15 +43,6 @@ export function normalizeUnit(value) {
 
 export function normalizeCode(value) {
   return String(value ?? "").trim().toLowerCase().replace(/\s+/g, "");
-}
-
-export function normalizeName(value) {
-  return String(value ?? "")
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, " ");
 }
 
 function toPositiveNumber(value) {

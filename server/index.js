@@ -15,6 +15,10 @@ import {
 import { seedExample } from "./exampleData.js";
 import { MANAGER_ROLES, createSitesForCategories, ensureCategorySchema, registerCategoryRoutes } from "./categories.js";
 import { registerMergeRoutes } from "./merge.js";
+// Les modules partagés avec l'application (src/utils/*.ts) sont importés tels quels :
+// Node ≥ 22.18 efface les types à la volée (package.json → engines). Avec un Node plus ancien,
+// le démarrage échoue sur ERR_UNKNOWN_FILE_EXTENSION.
+import { registerCostingRoutes } from "./costing.js";
 import { auditFor, ensureAuditSchema, purgeOldAudit, registerAuditRoutes } from "./audit.js";
 import { withTransaction as withPoolTransaction } from "./transaction.js";
 import { ensureMemberInviteSchema, registerMemberRoutes, registerPublicInviteRoutes } from "./memberInvites.js";
@@ -302,7 +306,8 @@ app.use("/api", asyncRoute(async (req, res, next) => {
     if (
       authContext.role === "viewer" &&
       !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
-      req.path !== "/account/password"
+      req.path !== "/account/password" &&
+      req.path !== "/costing/preview" // calcul sans écriture
     ) {
       res.status(403).json({ ok: false, error: "read_only" });
       return;
@@ -717,6 +722,9 @@ route("post", "/api/account/password", async (req, res) => {
   });
   res.json({ ok: true });
 });
+
+// Food cost calculé avec les modules TypeScript de l'application (server/costing.js).
+registerCostingRoutes({ route, pool, tenantId });
 
 registerCategoryRoutes({ route, pool, tenantId });
 registerMergeRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES });
