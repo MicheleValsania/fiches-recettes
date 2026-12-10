@@ -1,3 +1,5 @@
+> **Proposta non realizzata** (sezione Report stampabili). Conservata come idea: vedi `docs/03_ROADMAP.md` § Idee non decise.
+
 📄 REPORTS_SPEC_2026.md
 🎯 Obiettivo
 

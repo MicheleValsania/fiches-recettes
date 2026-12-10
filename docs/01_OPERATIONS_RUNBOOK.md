@@ -1,43 +1,114 @@
-﻿# Operations Runbook
+﻿# Runbook operativo
 
-Last updated: 2026-02-26
+Ultimo aggiornamento: 10 dicembre 2026
 
-## Local startup
-1. Start PostgreSQL (Docker).
-2. Run backend: `npm run dev:server`
-3. Run frontend: `npm run dev`
+Come si fa girare, si configura, si salva e si ripara Fiches Recettes. Lo stato funzionale è in [`CURRENT_STATUS.md`](CURRENT_STATUS.md).
 
-Alternative: `npm run dev:all`.
+## 1. Architettura in produzione
 
-## Daily operator flow
-1. Open fiche in editor.
-2. Update ingredients and supplier mapping.
-3. Validate food cost in preview.
-4. Save to DB.
-5. Export PDF/JSON when needed.
+| Parte | Dove | Note |
+|---|---|---|
+| Frontend | Netlify, <https://fiches.chefside.fr> | `netlify.toml`: `npm run build` → `dist/`; variabile `VITE_API_BASE` |
+| API | Railway, servizio backend (EU West) | `node server/index.js`; **Node ≥ 22.18** (`package.json` → `engines`) |
+| Database | Railway PostgreSQL (EU West) | schema creato/aggiornato all'avvio dell'API |
+| E-mail | Resend, dominio `mail.chefside.fr` (Irlanda) | [`EMAIL.md`](EMAIL.md) |
+| CookOps | servizio separato | token `FICHES_SERVICE_TOKEN` condiviso |
 
-## Backup and recovery
-- Manual backup: `npm run backup:db`
-- Keep Docker running before backup.
-- Restore process should be tested periodically on a non-production copy.
+L'API importa direttamente i moduli TypeScript dell'app (`src/utils/*.ts`, calcolo dei costi e normalizzazione dei nomi): con Node < 22.18 l'avvio fallisce con `ERR_UNKNOWN_FILE_EXTENSION`.
 
-## Import/Export guidance
-- Preferred machine-readable exchange: JSON v1.1 envelope export.
-- Use UTF-8 strict import script for envelope import:
-  - `powershell -ExecutionPolicy Bypass -File scripts/import-fiches-envelope.ps1 -Path "C:\path\file.json"`
+Lo schema non ha migrazioni versionate: ogni modulo crea le sue tabelle con `CREATE TABLE / ALTER TABLE … IF NOT EXISTS` all'avvio, in una transazione.
 
-## Operational checks (weekly)
-- Random load of recently edited fiches from DB.
-- One PDF export test.
-- One JSON export/import roundtrip test.
-- Verify supplier->ingredient price resolution on sample fiches.
+## 2. Variabili d'ambiente (servizio API su Railway)
 
-## Known operational risks
-- Incomplete supplier-product mappings reduce automatic price coverage.
-- Free-text fields can contain inconsistent values if team conventions are weak.
-- HACCP/storage/label metadata is not yet a fully enforced production labeling workflow.
+| Variabile | Obbligatoria | Valore in produzione / note |
+|---|---|---|
+| `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | sì | fornite da Railway |
+| `AUTH_TOKEN_SECRET` | sì | segreto casuale; cambiarlo chiude tutte le sessioni |
+| `AUTH_TOKEN_TTL_SECONDS` | no | 28800 (8 h) |
+| `FICHES_SERVICE_TOKEN` | sì | uguale a `FICHES_API_SERVICE_TOKEN` di CookOps |
+| `CORS_ALLOWED_ORIGINS` | sì | `https://fiches.chefside.fr` (più eventuali anteprime) |
+| `DEFAULT_TENANT_ID`, `DEFAULT_TENANT_SLUG`, `DEFAULT_TENANT_NAME` | sì | tenant storico del campeggio; **non cambiare** |
+| `LEGACY_LOGIN_ENABLED` | no | `false` (accesso storico disattivato) |
+| `APP_PASSWORD` | se legacy attivo | password storica condivisa |
+| `REGISTRATION_ENABLED`, `REGISTRATION_INVITE_CODE` | no | iscrizione di nuove organizzazioni con codice |
+| `EMAIL_PROVIDER` | no | `resend` (default `none`: nessun invio) |
+| `RESEND_API_KEY` | se `resend` | chiave con solo permesso di invio su `mail.chefside.fr` |
+| `EMAIL_FROM` | se e-mail | `Fiches-recettes <noreply@mail.chefside.fr>` |
+| `EMAIL_REPLY_TO` | no | |
+| `APP_PUBLIC_URL` | se e-mail | `https://fiches.chefside.fr` (link nelle e-mail) |
+| `PRICE_CHANGE_ALERT_PCT` | no | 15: variazione CookOps oltre la quale il prezzo è segnalato |
+| `ALLOW_DB_RESET`, `DB_RESET_TOKEN` | no | solo per test, mai in produzione |
+| `AUTH_DISABLED` | no | solo sviluppo locale |
 
-## Conventions to reduce errors
-- Keep one naming convention for suppliers and products.
-- Use storage profiles as canonical source for DLC/DDM computation inputs.
-- Use label hints only for rendering/templating preferences.
+L'API **rifiuta di partire** se manca un segreto obbligatorio o se la configurazione e-mail è incompleta, con un messaggio che nomina la variabile. Modelli: `.env.example` (locale), `.env.railway.example` (comandi dal PC verso Railway).
+
+## 3. Dopo ogni deploy
+
+1. Railway → *Deploy Logs*: nessun errore all'avvio, `Node.js v22.x`.
+2. `GET /api/health` → `{ "ok": true }`; `GET /api/auth/status` → `passwordResetEnabled: true`.
+3. Login con un account di prova; apertura di una fiche con food cost.
+4. Se il deploy tocca e-mail, prezzi o membri: la verifica specifica è nella PR (per le e-mail, [`EMAIL.md`](EMAIL.md) § Verifica).
+
+## 4. Comandi dal PC (PowerShell)
+
+Cartella `C:\Users\user\chefside\fiches-recettes`, con `.env.railway` compilato (modello: `.env.railway.example`). Sempre `git pull` prima.
+
+| Comando | Cosa fa |
+|---|---|
+| `npm run backup:railway` | copia della base di produzione in `backups/` (`pg_dump` via Docker; 7 giorni, max 14 file) |
+| `npm run db:counts` | conteggi per tabella e tenant |
+| `npm run membres:ajouter -- --email … --nom "…" --role editor` | aggiunge una persona con password provvisoria (alternativa agli inviti) |
+| `npm run membres:reinitialiser -- --email …` | password provvisoria (alternativa al recupero via e-mail) |
+| `npm run fiches:relier` | collega gli ingredienti ai prodotti per nome; **anteprima**, scrive solo con `-- --apply` |
+| `npm run fiches:sous-fiches` | sostituisce le preparazioni « Interne » con la loro fiche; anteprima, `-- --apply` per scrivere |
+| `npm run categories:assign:dry` / `categories:assign` | assegna le categorie alle fiche via API |
+| `npm run dev:remote` | frontend locale collegato all'API di produzione (`VITE_API_BASE` di `.env.railway`): **dati reali** |
+
+Regole:
+- **Backup prima di ogni `--apply`** e di ogni modifica dei dati a mano.
+- Gli script `membres:*` finiscono nel registro delle operazioni con autore « script ».
+
+## 5. Ripristino
+
+1. Backup appena fatto della base attuale (anche se rovinata).
+2. Prova del ripristino su una base locale o un database Railway temporaneo:
+   `pg_restore --clean --no-owner -d <url> backups/railway-AAAAMMGG-HHMMSS.dump`.
+3. Verifica con `npm run db:counts` e l'apertura di alcune fiche.
+4. Solo dopo, ripristino in produzione con API ferma, poi riavvio e controlli del § 3.
+
+Se il piano Railway li include, anche i backup del volume PostgreSQL (scheda *Backups* del servizio) sono una via di ripristino.
+
+## 6. Sviluppo locale
+
+```bash
+docker run --name fiche-postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=fiches -p 5432:5432 -d postgres:16
+npm install
+cp .env.example .env        # AUTH_DISABLED=true per lavorare senza login
+npm run dev:all             # API su :3001, frontend su :5173
+```
+
+Su Windows `npm run dev:full` avvia anche Docker Desktop e il container. Per vedere le e-mail in locale: `EMAIL_PROVIDER=console` (mai in produzione: i link contengono token).
+
+## 7. Test e CI
+
+| Comando | Cosa copre | Requisiti |
+|---|---|---|
+| `npm run lint` | ESLint | |
+| `npm run test:server` | moduli server senza base | |
+| `npm run test:unit` | calcolo costi, quantità, CSV, nomi, libreria, registro | |
+| `npm run test:integration` | API reale su una base temporanea (isolamento, prezzi, membri, e-mail, registro, costing…) | `TEST_DATABASE_URL` verso un Postgres **locale** |
+| `npm run test:e2e` | Playwright nel browser, anche telefono e parità costing | `E2E_DATABASE_URL` locale |
+| `npm run build` | TypeScript + Vite + guida in Markdown | |
+
+GitHub Actions (`.github/workflows/verify.yml`, Node 22) esegue tutto a ogni push e PR. Regola di lavoro: una PR per tema verso `main`, CI verde prima del merge, PR **non** impilate su altri rami.
+
+## 8. Problemi noti e risposte
+
+| Sintomo | Causa probabile | Cosa fare |
+|---|---|---|
+| L'API non parte, `ERR_UNKNOWN_FILE_EXTENSION` | Node < 22.18 | controllare `engines` e la versione nei log Railway |
+| L'API non parte, messaggio su una variabile | segreto mancante | aggiungerla su Railway (§ 2) |
+| Login rifiutato dal browser, errore CORS | origine mancante | `CORS_ALLOWED_ORIGINS` |
+| E-mail non arrivate | dominio o chiave Resend | log `[email] … not sent`, [`EMAIL.md`](EMAIL.md) |
+| Prezzo CookOps `not_found` o `ambiguous` | codice fornitore assente o doppio | collegare i codici dal lato CookOps (contratto CookOps) |
+| Food cost incompleto | righe senza prodotto, prezzo o unità compatibile | il riquadro food cost elenca le righe e il motivo |

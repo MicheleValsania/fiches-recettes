@@ -32,7 +32,7 @@
   </header>
 
   <h1>Guide d'utilisation</h1>
-  <p class="updated">Dernière mise à jour : 9 décembre 2026</p>
+  <p class="updated">Dernière mise à jour : 10 décembre 2026</p>
 
   <div class="downloads no-ai">
     <button type="button" id="print-guide">Télécharger en PDF</button>
@@ -305,15 +305,24 @@ Primeur;Citron jaune;;3,80;kg;3,80;kg</pre>
       plus les paramètres et les membres.</li>
   </ul>
   <p>
-    L'application donne un <strong>lien personnel</strong>, valable 7 jours et une seule fois : copiez-le
-    et envoyez-le vous-même (SMS, WhatsApp, e-mail). Il n'est affiché qu'une fois ; s'il est perdu,
-    créez-en un nouveau, l'ancien est annulé. La personne choisit son nom et son mot de passe et arrive
-    directement dans l'établissement. Une adresse qui a déjà un compte ne peut pas être invitée : un
-    compte n'ouvre qu'un établissement.
+    La personne reçoit par e-mail un <strong>lien personnel</strong>, valable 7 jours et une seule fois.
+    Le lien s'affiche aussi une fois à l'écran : si l'e-mail n'arrive pas, envoyez-le vous-même (SMS,
+    WhatsApp). S'il est perdu, créez une nouvelle invitation, l'ancienne est annulée. La personne choisit
+    son nom et son mot de passe et arrive directement dans l'établissement. Une adresse qui a déjà un
+    compte ne peut pas être invitée : un compte n'ouvre qu'un établissement.
   </p>
   <p>
     Changer le rôle d'un membre ou le retirer prend effet tout de suite, même s'il est connecté ;
     retirer un membre supprime son compte.
+  </p>
+
+  <h3 id="journal">Journal des opérations</h3>
+  <p>
+    Dans <strong>Paramètres › Journal des opérations</strong>, le propriétaire et les administrateurs
+    voient qui a fait quoi et quand : invitations et retraits de membres, mots de passe changés,
+    fiches supprimées ou archivées, fournisseurs et produits renommés, fusionnés ou supprimés, prix
+    modifiés (à la main, par CSV ou par CookOps). Personne ne peut modifier ce journal ; les lignes
+    sont effacées après 12 mois.
   </p>
 
   <h2 id="food-cost">Lire le food cost</h2>
@@ -419,11 +428,6 @@ une étape par élément de « steps ».</pre>
   </p>
   <ul>
     <li>Pas de conversion entre poids et volume (pas de densité par produit).</li>
-    <li>Pas de récupération du mot de passe par e-mail. En cas d'oubli, écrivez-moi : je vous
-      transmets un mot de passe provisoire, par téléphone ou par message, jamais par e-mail ;
-      changez-le ensuite avec <strong>Mot de passe</strong>.</li>
-    <li>Pas d'ajout de collaborateurs depuis l'application : demandez-moi de créer leur compte, en
-      lecture seule ou avec droit de modification.</li>
     <li>Un compte n'ouvre qu'un seul établissement : il faut une adresse e-mail par établissement.</li>
     <li>Les allergènes sont saisis à la main sur chaque fiche ; ils ne sont pas déduits des produits.</li>
     <li>Pas de suivi des stocks, des commandes ni des ventes.</li>
@@ -441,6 +445,8 @@ une étape par élément de « steps ».</pre>
     <li><strong>Mot de passe</strong> (en haut de l'écran) : pour le changer, saisissez l'actuel puis
       le nouveau (12 caractères minimum ; une phrase de plusieurs mots est plus sûre). Les sessions
       déjà ouvertes ailleurs restent valables jusqu'à 8 heures.</li>
+    <li><strong>Mot de passe oublié</strong> : sur l'écran de connexion, <strong>Mot de passe
+      oublié ?</strong> envoie un lien par e-mail, valable 60 minutes et une seule fois.</li>
     <li><strong>Session</strong> : elle se ferme d'elle-même quand l'onglet est fermé, ou au bout de
       8 heures.</li>
     <li><strong>Lecture seule</strong> : un compte « consultation » voit les fiches et les tarifs sans

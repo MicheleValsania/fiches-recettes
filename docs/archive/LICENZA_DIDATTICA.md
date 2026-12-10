@@ -1,11 +1,11 @@
-# Licenza Didattica (Scuole) ó Modello rapido
+# Licenza Didattica (Scuole) ‚Äî Modello rapido
 
 ## 1) Modello email (da inviare alle scuole)
-**Oggetto:** Licenza didattica gratuita ñ Fiches Recettes
+**Oggetto:** Licenza didattica gratuita ‚Äì Fiches Recettes
 
 Buongiorno,
 
-sono il creatore di Fiches Recettes, uníapp semplice per schede tecniche e controllo del food cost.
+sono il creatore di Fiches Recettes, un‚Äôapp semplice per schede tecniche e controllo del food cost.
 Per le scuole alberghiere offro una **licenza didattica gratuita**.
 
 Per attivarla mi servono:
@@ -13,7 +13,7 @@ Per attivarla mi servono:
 - Referente e contatto email
 - Numero indicativo di studenti
 
-Riceverete un **codice scuola** da usare per líinstallazione didattica.
+Riceverete un **codice scuola** da usare per l‚Äôinstallazione didattica.
 
 Grazie,
 
@@ -22,31 +22,31 @@ Grazie,
 ---
 
 ## 2) Testo licenza didattica (1 pagina)
-**Licenza Didattica ñ Fiches Recettes**
+**Licenza Didattica ‚Äì Fiches Recettes**
 
 - Licenza gratuita concessa a istituti scolastici per uso esclusivamente didattico.
-- » vietato líuso commerciale o professionale dellíapp con questa licenza.
-- La licenza Ë personale per líistituto e non trasferibile.
-- Non Ë previsto supporto tecnico dedicato.
-- » possibile segnalare bug o problemi tramite canali pubblici.
-- Líautore si riserva il diritto di revocare la licenza in caso di uso improprio.
+- √à vietato l‚Äôuso commerciale o professionale dell‚Äôapp con questa licenza.
+- La licenza √® personale per l‚Äôistituto e non trasferibile.
+- Non √® previsto supporto tecnico dedicato.
+- √à possibile segnalare bug o problemi tramite canali pubblici.
+- L‚Äôautore si riserva il diritto di revocare la licenza in caso di uso improprio.
 
 ---
 
-## 3) Gestione ìCodice scuolaî (semplice)
+## 3) Gestione ‚ÄúCodice scuola‚Äù (semplice)
 **Formato suggerito:**
 `SCHOOL-AAAA-####`
 Esempio: `SCHOOL-ALBERGHIERA-2026`
 
 **Regole semplici:**
 - Un codice per istituto
-- Validit‡ annuale (opzionale)
+- Validit√† annuale (opzionale)
 - Rinnovo su richiesta
 
 ---
 
-## 4) Istruzioni per líutente
-1. Installare líapp
+## 4) Istruzioni per l‚Äôutente
+1. Installare l‚Äôapp
 2. Inserire il codice scuola (se previsto)
-3. Usare solo per attivit‡ didattiche
+3. Usare solo per attivit√† didattiche
 

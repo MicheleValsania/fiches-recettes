@@ -1,3 +1,5 @@
+> **Archiviato il 10 dicembre 2026.** Quasi tutte le priorità sono state realizzate: prezzo di vendita e margine, storico prezzi e avvisi, rese, sotto-ricette, test su `costing.ts`, quantità segnalate (frazioni, moltiplicazioni, migliaia), inviti nominativi, recupero password, registro delle operazioni, separazione di `App.tsx`. Restano aperte: migrazioni versionate, quantità e unità come campi separati, peso medio per pezzo, formato `12,50 €`, import Factur-X/UBL in CookOps. Stato attuale: `docs/CURRENT_STATUS.md`.
+
 # Fiches Recettes – osservazioni per migliorarlo
 
 > Analisi del repository `MicheleValsania/fiches-recettes` (branch `main`, stato del 7 ottobre 2026), confrontato con gli strumenti di food cost presenti sul mercato francese (RatioChef, Koust, Yokitup).

@@ -1,38 +1,47 @@
-﻿# Product Scope
+﻿# Perimetro del prodotto
 
-Last updated: 2026-02-26
+Ultimo aggiornamento: 10 dicembre 2026
 
-## Vision
-Practical technical-sheet tool for restaurant operations, focused on reliability and low-friction workflows.
+## Cos'è
 
-## Primary users
-- Kitchen/production teams
-- Chef/manager for cost control and printable sheets
+Fiches Recettes è lo strumento di cucina per scrivere le fiche tecniche e sapere quanto costa ogni piatto, con i prezzi veri dei fornitori. Fa parte di ChefSide, con:
+- **CookOps**: fatture, bolle, prezzi d'acquisto reali (li spinge a Fiches);
+- **Traccia**: etichette, scadenze, cicli di trasformazione (usa i dati di conservazione delle fiche);
+- **Combo**: planning del personale (app esistente, non collegata).
 
-## Product principles
-- Operational simplicity first
-- Offline-first local usage
-- No mandatory account
-- Data portability (JSON export/import)
+## Per chi
 
-## In scope (current app)
-- Fiche editor with ingredients, steps, allergens, equipment
-- Supplier and supplier-product catalog
-- Food cost per ingredient and per portion
-- PDF export, JSON export/import, DB save/load
-- Structured categories from backend
-- HACCP/storage/label metadata capture on fiche
+- Chef e responsabili di cucina: fiche, food cost, margini, prezzi.
+- Brigata: consultazione e stampa (ruolo lettura).
+- Ristoratori indipendenti in abbonamento (pilota: 5 locali, 15 €/mese).
 
-## Out of scope (current app)
-- Multi-user auth/permissions
-- Cloud sync and remote collaboration
-- Full traceability workflow (production batches, lot lineage, label print pipeline)
-- Regulatory legal validation automation
+## Principi
 
-## Compliance position (current)
-The app stores useful compliance metadata (HACCP, storage, label hints) but does not yet enforce a full compliance workflow by itself. It is an authoring and data foundation layer.
+- **Semplice in cucina**: si scrive come si parla (« 200 g », « 1 botte ») e l'app dice cosa non riesce a calcolare e perché.
+- **Mai una scelta automatica tra candidati simili**: doppioni, collegamenti e abbinamenti ambigui si chiedono o si elencano.
+- **Dati del cliente**: export JSON completo, nessun blocco; dati separati per stabilimento.
+- **Un solo calcolo**: app, API e (in futuro) MCP usano gli stessi moduli.
+- **Ogni modifica coperta da test** in CI.
 
-## Canonical docs
-- Operations: `01_OPERATIONS_RUNBOOK.md`
-- Data contracts: `02_DATA_MODEL_AND_CONTRACTS.md`
-- Roadmap: `03_ROADMAP.md`
+## Nel perimetro
+
+- Fiche tecniche complete: ingredienti, procedimento, sotto-ricette, rese, allergeni, attrezzatura, conservazione, HACCP, indicazioni per le etichette.
+- Fornitori, prodotti, prezzi, storico e avvisi di variazione; import CSV.
+- Food cost, prezzo di vendita, margine; stampa A4 e PDF.
+- Multi-stabilimento, account personali, ruoli, inviti, registro delle operazioni.
+- Integrazione CookOps (prezzi da fattura, codici prodotto) ed export verso Traccia/CookOps (JSON v1.1).
+- In arrivo: accesso da un'IA del cliente tramite MCP (Specifica v1.3), prima in sola lettura.
+
+## Fuori dal perimetro
+
+- Lettura di fatture PDF o foto: è CookOps.
+- Lotti, etichette stampate, scadenze di produzione: è Traccia.
+- Stock, inventari, ordini automatici, vendite e cassa.
+- Validazione normativa automatica (HACCP, INCO): l'app raccoglie i dati, non certifica.
+- Chat o IA integrate a carico di ChefSide: il cliente usa la propria IA (BYO AI).
+
+## Documenti collegati
+
+- Stato: [`CURRENT_STATUS.md`](CURRENT_STATUS.md)
+- Modello dei dati: [`02_DATA_MODEL_AND_CONTRACTS.md`](02_DATA_MODEL_AND_CONTRACTS.md)
+- Roadmap: [`03_ROADMAP.md`](03_ROADMAP.md)
