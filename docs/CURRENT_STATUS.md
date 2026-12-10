@@ -1,6 +1,6 @@
 # Stato attuale di Fiches Recettes
 
-Ultimo aggiornamento: 10 dicembre 2026 · Branch: `main` (fino alla PR #41)
+Ultimo aggiornamento: 10 dicembre 2026 · Branch: `main` (fino alla PR #42)
 
 Fotografia di ciò che è in produzione oggi. Si aggiorna **con ogni PR** che cambia una funzione, un limite o un requisito. Come si opera: [`01_OPERATIONS_RUNBOOK.md`](01_OPERATIONS_RUNBOOK.md). Endpoint: [`API.md`](API.md).
 
