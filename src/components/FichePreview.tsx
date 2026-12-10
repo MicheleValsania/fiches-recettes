@@ -1,13 +1,7 @@
 import { useEffect } from "react";
-import type { FicheTechnique, IngredientLine } from "../types/fiche";
-import {
-  computeFicheUnitCost,
-  computeFoodCostSummary,
-  ingredientCostIssue,
-  computeIngredientCost,
-  computeSellingMetrics,
-  formatCurrency,
-} from "../utils/costing";
+import type { FicheTechnique } from "../types/fiche";
+import { ingredientCostIssue, formatCurrency } from "../utils/costing";
+import { ficheCostReport, lineCost } from "../utils/ficheCostReport";
 import { localeByLang, t, type Lang } from "../i18n";
 import { costIssueText } from "../utils/costIssueText";
 import { GuideLink } from "./LegalLinks";
@@ -28,26 +22,17 @@ export default function FichePreview({ fiche, lang, getPriceForIngredient, onFoo
     const info = getPriceForIngredient(ing);
     return info?.unitPrice != null && info.unit;
   });
-  const foodCost = computeFoodCostSummary(
-    fiche.ingredients.map((ing) => {
-      const info = getPriceForIngredient(ing);
-      if (!info || info.unitPrice == null || !info.unit) return ing;
-      return {
-        ...ing,
-        unitPrice: info.unitPrice,
-        unitPriceUnit: info.unit as IngredientLine["unitPriceUnit"],
-      };
-    })
-  );
-  const totalFoodCost = foodCost.total;
+  // Même calcul que l'API (GET /api/fiches/:id/costing) : src/utils/ficheCostReport.ts.
+  const report = ficheCostReport(fiche, getPriceForIngredient);
+  const foodCost = report.summary;
+  const totalFoodCost = report.total;
 
   useEffect(() => {
     if (foodCost.complete) onFoodCostComplete?.();
   }, [foodCost.complete, fiche.id, onFoodCostComplete]);
-  const foodCostPerPortion =
-    totalFoodCost != null && fiche.portions ? totalFoodCost / fiche.portions : null;
-  const batchUnitCost = fiche.batchYieldUnit ? computeFicheUnitCost(totalFoodCost, fiche) : null;
-  const selling = computeSellingMetrics(foodCostPerPortion, fiche.sellingPriceTtc, fiche.vatRatePct);
+  const foodCostPerPortion = report.perPortion;
+  const batchUnitCost = report.batchUnitCost;
+  const selling = report.selling;
 
   const locale = localeByLang[lang];
   const emptyMark = "-";
@@ -199,13 +184,7 @@ export default function FichePreview({ fiche, lang, getPriceForIngredient, onFoo
                   <td className="cell-cost">
                     {(() => {
                       if (ing.notCosted) return <span className="preview-tag">{t(lang, "preview.notCosted")}</span>;
-                      const info = getPriceForIngredient(ing);
-                      if (!info || info.unitPrice == null || !info.unit) return emptyMark;
-                      const cost = computeIngredientCost({
-                        ...ing,
-                        unitPrice: info.unitPrice,
-                        unitPriceUnit: info.unit as IngredientLine["unitPriceUnit"],
-                      });
+                      const cost = lineCost(ing, getPriceForIngredient(ing));
                       return cost != null ? formatCurrency(cost) : emptyMark;
                     })()}
                   </td>
