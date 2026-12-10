@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 
+import { recordAudit } from "./audit.js";
 import { emailLang, passwordResetEmail } from "./emailTemplates.js";
 import { hashPassword } from "./passwords.js";
 
@@ -133,6 +134,16 @@ export function registerPasswordResetRoutes({ route, getPool, emailService, logi
       }
       await client.query("UPDATE app_users SET password_hash = $2 WHERE id = $1", [reset.user_id, passwordHash]);
       await client.query("UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL", [reset.user_id]);
+      // Trace dans l'établissement du compte (un compte n'en ouvre qu'un).
+      const { rows: memberships } = await client.query("SELECT tenant_id FROM tenant_memberships WHERE user_id = $1", [reset.user_id]);
+      for (const membership of memberships) {
+        await recordAudit(client, {
+          tenantId: membership.tenant_id,
+          actor: { kind: "user", userId: reset.user_id },
+          action: "account.password_reset",
+          target: { type: "user", id: reset.user_id },
+        });
+      }
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});

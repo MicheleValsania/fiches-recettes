@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 
+import { auditFor } from "./audit.js";
 import { CATEGORY_TEMPLATES, SHARED_SITE_NAME, localizeTemplates } from "./categoryTemplates.js";
+import { withTransaction } from "./transaction.js";
 
 // Points de vente (« sites ») et catégories de fiches, propres à chaque établissement.
 // Une fiche garde l'id de sa catégorie (data.categoryId) et son nom (data.category) :
@@ -141,7 +143,16 @@ export function registerCategoryRoutes({ route, pool, tenantId }) {
     if (!canManage(req)) return refuse(res);
     const name = cleanName(req.body?.name);
     if (!name) return res.status(400).json({ ok: false, error: "invalid_name" });
-    await pool.query("UPDATE tenants SET name = $2, updated_at = now() WHERE id = $1", [tenantId(req), name]);
+    await withTransaction(pool, async (client) => {
+      const { rows } = await client.query("SELECT name FROM tenants WHERE id = $1 FOR UPDATE", [tenantId(req)]);
+      await client.query("UPDATE tenants SET name = $2, updated_at = now() WHERE id = $1", [tenantId(req), name]);
+      if (rows[0] && rows[0].name !== name) {
+        await auditFor(req, tenantId(req))(client, "settings.renamed", { type: "tenant", id: tenantId(req), label: name }, {
+          from: rows[0].name,
+          to: name,
+        });
+      }
+    });
     res.json({ ok: true, name });
   });
 
@@ -261,8 +272,12 @@ export function registerCategoryRoutes({ route, pool, tenantId }) {
     if (used.rows[0].n > 0) {
       return res.status(409).json({ ok: false, error: "site_not_empty", count: used.rows[0].n });
     }
-    const deleted = await pool.query("DELETE FROM sites WHERE tenant_id = $1 AND id = $2", [tenant, req.params.id]);
-    if (!deleted.rowCount) return res.status(404).json({ ok: false, error: "not_found" });
+    const deleted = await withTransaction(pool, async (client) => {
+      const { rows } = await client.query("DELETE FROM sites WHERE tenant_id = $1 AND id = $2 RETURNING name", [tenant, req.params.id]);
+      if (rows[0]) await auditFor(req, tenant)(client, "site.deleted", { type: "site", id: req.params.id, label: rows[0].name });
+      return rows[0];
+    });
+    if (!deleted) return res.status(404).json({ ok: false, error: "not_found" });
     res.json({ ok: true });
   });
 
@@ -345,6 +360,11 @@ export function registerCategoryRoutes({ route, pool, tenantId }) {
           [tenant, req.params.id, name]
         );
         fichesUpdated = updated.rowCount;
+        await auditFor(req, tenant)(client, "category.renamed", { type: "category", id: req.params.id, label: name }, {
+          from: current.display_name,
+          to: name,
+          fichesUpdated,
+        });
       }
       await client.query("COMMIT");
       res.json({ ...rows[0], fichesUpdated });
@@ -364,7 +384,7 @@ export function registerCategoryRoutes({ route, pool, tenantId }) {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      const exists = await client.query("SELECT 1 FROM categories WHERE tenant_id = $1 AND id = $2", [
+      const exists = await client.query("SELECT display_name FROM categories WHERE tenant_id = $1 AND id = $2", [
         tenant,
         req.params.id,
       ]);
@@ -409,6 +429,10 @@ export function registerCategoryRoutes({ route, pool, tenantId }) {
         }
       }
       await client.query("DELETE FROM categories WHERE tenant_id = $1 AND id = $2", [tenant, req.params.id]);
+      await auditFor(req, tenant)(client, "category.deleted", { type: "category", id: req.params.id, label: exists.rows[0].display_name }, {
+        fichesMoved: used,
+        movedTo: used > 0 ? moveTo : null,
+      });
       await client.query("COMMIT");
       res.json({ ok: true, fichesMoved: used });
     } catch (error) {

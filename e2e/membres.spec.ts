@@ -44,4 +44,12 @@ test("inviter un rédacteur : lien unique, création du compte, puis gestion dep
   await row.getByRole("combobox").selectOption("viewer");
   await expect(row.getByRole("combobox")).toHaveValue("viewer");
   await expect(page.getByText("Invitations en attente")).toHaveCount(0);
+
+  // Le journal des opérations garde la trace, du plus récent au plus ancien.
+  await page.reload();
+  await page.getByRole("button", { name: "Paramètres" }).click();
+  const journal = page.locator(".audit-panel .audit-what");
+  await expect(journal.nth(0)).toHaveText("Rôle de commis@membres.test : rédacteur → lecture seule");
+  await expect(journal.nth(1)).toHaveText("commis@membres.test a rejoint l'établissement (rédacteur)");
+  await expect(journal.nth(2)).toHaveText("Invitation créée pour commis@membres.test (rédacteur)");
 });

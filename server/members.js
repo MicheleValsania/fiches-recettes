@@ -1,6 +1,11 @@
 import crypto from "node:crypto";
 
+import { ensureAuditSchema, recordAudit } from "./audit.js";
 import { hashPassword } from "./passwords.js";
+import { withTransaction } from "./transaction.js";
+
+// Les scripts tournent depuis le poste de l'exploitant : auteur « script » dans le registre.
+const SCRIPT_ACTOR = { kind: "script", label: "script" };
 
 // owner / admin / editor : lecture et écriture ; viewer : lecture seule (voir index.js).
 export const MEMBER_ROLES = ["owner", "admin", "editor", "viewer"];
@@ -50,6 +55,14 @@ export async function addMember(pool, { tenantId, email, displayName, role }) {
       "INSERT INTO tenant_memberships (tenant_id, user_id, role) VALUES ($1, $2, $3)",
       [tenantId, userId, role]
     );
+    await ensureAuditSchema(client);
+    await recordAudit(client, {
+      tenantId,
+      actor: SCRIPT_ACTOR,
+      action: "member.added",
+      target: { type: "user", id: userId, label: normalizedEmail },
+      details: { role },
+    });
     await client.query("COMMIT");
     return { userId, email: normalizedEmail, displayName: name, role, tenantName: tenant.name, password };
   } catch (error) {
@@ -65,18 +78,32 @@ export async function resetPassword(pool, { email }) {
   const normalizedEmail = String(email || "").trim().toLowerCase();
   const password = temporaryPassword();
   const passwordHash = await hashPassword(password);
-  const { rows } = await pool.query(
-    `UPDATE app_users SET password_hash = $2
-     WHERE lower(email) = $1
-     RETURNING id, email, display_name AS "displayName",
-       (SELECT tenant.name
-          FROM tenant_memberships AS membership
-          JOIN tenants AS tenant ON tenant.id = membership.tenant_id
-         WHERE membership.user_id = app_users.id
-         ORDER BY membership.created_at ASC
-         LIMIT 1) AS "tenantName"`,
-    [normalizedEmail, passwordHash]
-  );
+  const rows = await withTransaction(pool, async (client) => {
+    const { rows: updated } = await client.query(
+      `UPDATE app_users SET password_hash = $2
+       WHERE lower(email) = $1
+       RETURNING id, email, display_name AS "displayName",
+         (SELECT tenant.name
+            FROM tenant_memberships AS membership
+            JOIN tenants AS tenant ON tenant.id = membership.tenant_id
+           WHERE membership.user_id = app_users.id
+           ORDER BY membership.created_at ASC
+           LIMIT 1) AS "tenantName"`,
+      [normalizedEmail, passwordHash]
+    );
+    if (!updated[0]) return updated;
+    await ensureAuditSchema(client);
+    const { rows: memberships } = await client.query("SELECT tenant_id FROM tenant_memberships WHERE user_id = $1", [updated[0].id]);
+    for (const membership of memberships) {
+      await recordAudit(client, {
+        tenantId: membership.tenant_id,
+        actor: SCRIPT_ACTOR,
+        action: "account.password_reset_by_script",
+        target: { type: "user", id: updated[0].id, label: updated[0].email },
+      });
+    }
+    return updated;
+  });
   if (!rows[0]) throw new Error(`Aucun compte pour ${normalizedEmail}.`);
   return { ...rows[0], password };
 }

@@ -2,6 +2,8 @@
 // Tout est déplacé vers l'élément conservé (produits, historique des prix, ingrédients des
 // fiches), puis le doublon est supprimé. À appeler dans une transaction.
 
+import { auditFor } from "./audit.js";
+
 /** Remplace, dans les ingrédients des fiches, ce qui correspond à `match` par `patch`. */
 async function patchIngredients(client, tenantId, match, patch) {
   // match et patch sont des objets JSON ; un ingrédient correspond si l'un des critères
@@ -156,10 +158,22 @@ export function registerMergeRoutes({ route, pool, tenantId, managerRoles }) {
     }
   };
 
+  // Noms lus avant la fusion : la source n'existe plus après.
+  const names = async (client, sql, tenant, ids) =>
+    Object.fromEntries((await client.query(sql, [tenant, ids])).rows.map((row) => [row.id, row]));
+
   route("post", "/api/suppliers/:supplierId/merge", (req, res) =>
-    run(req, res, (client, tenant, into) =>
-      mergeSuppliers(client, { tenantId: tenant, sourceId: req.params.supplierId, targetId: into })
-    )
+    run(req, res, async (client, tenant, into) => {
+      const source = req.params.supplierId;
+      const before = await names(client, "SELECT id, name FROM suppliers WHERE tenant_id = $1 AND id = ANY($2::text[])", tenant, [source, into]);
+      const result = await mergeSuppliers(client, { tenantId: tenant, sourceId: source, targetId: into });
+      await auditFor(req, tenant)(client, "supplier.merged", { type: "supplier", id: into, label: before[into]?.name }, {
+        from: before[source]?.name,
+        fromId: source,
+        ...result,
+      });
+      return result;
+    })
   );
 
   route("post", "/api/suppliers/:supplierId/products/:productId/merge", (req, res) =>
@@ -169,7 +183,23 @@ export function registerMergeRoutes({ route, pool, tenantId, managerRoles }) {
         [tenant, req.params.productId, req.params.supplierId]
       );
       if (!owner.rowCount) throw new Error("not_found");
-      return mergeProducts(client, { tenantId: tenant, sourceId: req.params.productId, targetId: into });
+      const source = req.params.productId;
+      const before = await names(
+        client,
+        `SELECT product.id, product.name, supplier.name AS supplier FROM supplier_products AS product
+         JOIN suppliers AS supplier ON supplier.id = product.supplier_id
+         WHERE product.tenant_id = $1 AND product.id = ANY($2::text[])`,
+        tenant,
+        [source, into]
+      );
+      const result = await mergeProducts(client, { tenantId: tenant, sourceId: source, targetId: into });
+      await auditFor(req, tenant)(client, "product.merged", { type: "supplier_product", id: into, label: before[into]?.name }, {
+        from: before[source]?.name,
+        fromId: source,
+        supplier: before[into]?.supplier,
+        ...result,
+      });
+      return result;
     })
   );
 }

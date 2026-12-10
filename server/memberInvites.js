@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
 
+import { auditFor, recordAudit } from "./audit.js";
 import { emailLang, inviteEmail } from "./emailTemplates.js";
 import { hashPassword } from "./passwords.js";
+import { withTransaction } from "./transaction.js";
 
 // Membres d'un établissement et invitations nominatives.
 //
@@ -116,6 +118,13 @@ export function registerPublicInviteRoutes({ route, getPool, auth, loginAttempts
         invite.role,
       ]);
       await client.query("UPDATE member_invites SET used_at = now(), used_by = $2 WHERE id = $1", [invite.id, userId]);
+      await recordAudit(client, {
+        tenantId: invite.tenant_id,
+        actor: { kind: "user", userId },
+        action: "member.joined",
+        target: { type: "user", id: userId, label: invite.email },
+        details: { role: invite.role },
+      });
       await client.query("COMMIT");
       accepted = { invite, userId };
     } catch (error) {
@@ -211,6 +220,7 @@ export function registerMemberRoutes({ route, pool, tenantId, emailService = nul
          VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(days => $7))`,
         [id, tenant, email, role, hashToken(token), req.auth.userId ?? null, INVITE_TTL_DAYS]
       );
+      await auditFor(req, tenant)(client, "member.invited", { type: "invite", id, label: email }, { role });
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
@@ -244,11 +254,21 @@ export function registerMemberRoutes({ route, pool, tenantId, emailService = nul
 
   route("delete", "/api/members/invites/:id", async (req, res) => {
     if (!isManager(req)) return refuse(res);
-    const { rowCount } = await pool.query(
-      "UPDATE member_invites SET revoked_at = now() WHERE id = $1 AND tenant_id = $2 AND used_at IS NULL AND revoked_at IS NULL",
-      [req.params.id, tenantId(req)]
-    );
-    if (!rowCount) return refuse(res, "not_found", 404);
+    const revoked = await withTransaction(pool, async (client) => {
+      const { rows } = await client.query(
+        `UPDATE member_invites SET revoked_at = now()
+         WHERE id = $1 AND tenant_id = $2 AND used_at IS NULL AND revoked_at IS NULL
+         RETURNING email, role`,
+        [req.params.id, tenantId(req)]
+      );
+      if (rows[0]) {
+        await auditFor(req, tenantId(req))(client, "member.invite_revoked", { type: "invite", id: req.params.id, label: rows[0].email }, {
+          role: rows[0].role,
+        });
+      }
+      return rows[0];
+    });
+    if (!revoked) return refuse(res, "not_found", 404);
     res.json({ ok: true });
   });
 
@@ -261,11 +281,19 @@ export function registerMemberRoutes({ route, pool, tenantId, emailService = nul
     const member = await findMember(tenant, req.params.userId);
     if (!member) return refuse(res, "not_found", 404);
     if (!mayHandleRole(req, member.role) || !mayHandleRole(req, role)) return refuse(res, "owner_only");
-    await pool.query("UPDATE tenant_memberships SET role = $3 WHERE tenant_id = $1 AND user_id = $2", [
-      tenant,
-      req.params.userId,
-      role,
-    ]);
+    await withTransaction(pool, async (client) => {
+      await client.query("UPDATE tenant_memberships SET role = $3 WHERE tenant_id = $1 AND user_id = $2", [
+        tenant,
+        req.params.userId,
+        role,
+      ]);
+      if (member.role !== role) {
+        await auditFor(req, tenant)(client, "member.role_changed", { type: "user", id: req.params.userId, label: member.email }, {
+          from: member.role,
+          to: role,
+        });
+      }
+    });
     res.json({ ok: true, role });
   });
 
@@ -286,6 +314,9 @@ export function registerMemberRoutes({ route, pool, tenantId, emailService = nul
         "DELETE FROM app_users WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM tenant_memberships WHERE user_id = $1)",
         [req.params.userId]
       );
+      await auditFor(req, tenant)(client, "member.removed", { type: "user", id: req.params.userId, label: member.email }, {
+        role: member.role,
+      });
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
