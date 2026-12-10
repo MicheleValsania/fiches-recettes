@@ -1,6 +1,6 @@
 // Food cost calculé par l'API, avec les modules de l'application (aucune seconde implémentation) :
 // src/utils/ficheCostReport.ts → costing.ts, catalog.ts, subRecipeCosts.ts, nameMatch.ts.
-// Node ≥ 22.18 exécute ces fichiers TypeScript directement (types effacés, voir index.js).
+// Node ≥ 22.18 exécute ces fichiers TypeScript directement (types effacés, package.json → engines).
 //
 // GET  /api/fiches/:id/costing   fiche enregistrée
 // POST /api/costing/preview      brouillon non enregistré (body = la fiche)

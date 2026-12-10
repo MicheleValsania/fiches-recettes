@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { normalizeName as appNormalizeName } from "../src/utils/nameMatch.ts";
 import {
   convertUnitPrice,
   isFlaggedChange,
   normalizeCode,
+  normalizeName,
   priceChangePct,
   validateServiceUpdate,
 } from "./prices.js";
@@ -74,4 +76,15 @@ test("validateServiceUpdate checks required fields", () => {
   assert.equal(ok.value.unitPrice, 4.5);
   assert.equal(ok.value.unit, "kg");
   assert.equal(ok.value.supplierCode, "B01");
+});
+
+test("the server compares names with the application's normalizeName (one rule everywhere)", () => {
+  for (const name of ["Crème 35%", "  Crème   liquide 35 % ", "Œufs plein air – plateau de 30", "Metro Cash & Carry", "A.E.M. SRL"]) {
+    assert.equal(normalizeName(name), appNormalizeName(name), name);
+  }
+  assert.equal(normalizeName("Crème 35%"), normalizeName("crème 35 %"));
+  assert.equal(normalizeName("Metro Cash & Carry"), normalizeName("metro cash carry"));
+  // Valeurs absentes (lignes de base ou de CookOps) : chaîne vide, pas d'exception.
+  assert.equal(normalizeName(null), "");
+  assert.equal(normalizeName(undefined), "");
 });
