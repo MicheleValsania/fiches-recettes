@@ -46,10 +46,17 @@ export type FicheCostLine = {
   issue: IngredientCostIssue | null;
 };
 
+/** Ligne de sous-recette chiffrée en partie : elle a un coût, mais sous-estimé. */
+export type PartialSubRecipe = { name: string; subFicheId: string; missing: string[] };
+
 export type FicheCostReport = {
   summary: FoodCostSummary;
   total: number | null;
+  /** Toutes les lignes chiffrées (ou « non chiffrées ») et aucune sous-recette chiffrée en partie. */
   complete: boolean;
+  /** Lignes au coût complet (une sous-recette chiffrée en partie ne compte pas). */
+  calculatedCount: number;
+  partialSubRecipes: PartialSubRecipe[];
   perPortion: number | null;
   /** Coût d'une unité du rendement (sous-recette), si la fiche en déclare un. */
   batchUnitCost: UnitCost | null;
@@ -57,7 +64,11 @@ export type FicheCostReport = {
   lines: FicheCostLine[];
 };
 
-export function ficheCostReport(fiche: FicheTechnique, getPrice: PriceLookup): FicheCostReport {
+export function ficheCostReport(
+  fiche: FicheTechnique,
+  getPrice: PriceLookup,
+  subRecipes: Record<string, SubRecipeCost> = {}
+): FicheCostReport {
   const ingredients = fiche.ingredients ?? [];
   const prices = ingredients.map((ingredient) => getPrice(ingredient));
   const priced = ingredients.map((ingredient, index) => withLinePrice(ingredient, prices[index]));
@@ -65,11 +76,23 @@ export function ficheCostReport(fiche: FicheTechnique, getPrice: PriceLookup): F
   const total = summary.total;
   const portions = Number(fiche.portions);
   const perPortion = total != null && portions ? total / portions : null;
+  const partialSubRecipes: PartialSubRecipe[] = [];
+  ingredients.forEach((ingredient, index) => {
+    const sub = ingredient.subFicheId ? subRecipes[ingredient.subFicheId] : undefined;
+    if (!sub || sub.complete || computeIngredientCost(priced[index]) == null) return;
+    partialSubRecipes.push({
+      name: ingredient.name || ingredient.displayName || sub.title,
+      subFicheId: sub.ficheId,
+      missing: sub.missing ?? [],
+    });
+  });
 
   return {
     summary,
     total,
-    complete: summary.complete,
+    complete: summary.complete && partialSubRecipes.length === 0,
+    calculatedCount: summary.calculatedCount - partialSubRecipes.length,
+    partialSubRecipes,
     perPortion,
     batchUnitCost: fiche.batchYieldUnit ? computeFicheUnitCost(total, fiche) : null,
     selling: computeSellingMetrics(perPortion, fiche.sellingPriceTtc, fiche.vatRatePct),
@@ -119,5 +142,8 @@ export async function costFiche(fiche: FicheTechnique, loaders: CostingLoaders) 
     buildPriceIndexForIngredients(fiche.ingredients ?? [], loaders),
     subRecipeCostsFor(fiche, loaders),
   ]);
-  return { report: ficheCostReport(fiche, (ingredient) => priceWithSubRecipes(index, subRecipes, ingredient)), subRecipes };
+  return {
+    report: ficheCostReport(fiche, (ingredient) => priceWithSubRecipes(index, subRecipes, ingredient), subRecipes),
+    subRecipes,
+  };
 }

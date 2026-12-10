@@ -65,3 +65,46 @@ test("parité : le food cost de l'API est celui affiché par l'aperçu", async (
     if (total != null) await expect(page.locator(".preview .foodcost-sub").first(), fiche.title).toContainText(formatCurrency(total));
   }
 });
+
+test("une sous-recette chiffrée en partie rend le coût incomplet, dans l'aperçu comme dans l'API", async ({ page }) => {
+  const account = await registerAccount("SousPartielle");
+  await setupCategories(account, [{ template: "restaurant" }]);
+  const supplier = await api<{ id: string }>("/suppliers", { token: account.token, body: { name: "Épicerie Partielle" } });
+  await api(`/suppliers/${supplier.id}/products`, { token: account.token, body: { name: "Sucre", unitPrice: 2, unit: "kg" } });
+  const syrup = "c0571a9e-0002-4000-8000-000000000001";
+  const granita = "c0571a9e-0002-4000-8000-000000000002";
+  const base = { steps: [], allergens: [], equipment: [] };
+  await api("/fiches", {
+    token: account.token,
+    body: {
+      ...base,
+      id: syrup,
+      title: "Sirop vanille",
+      portions: 1,
+      batchYieldQty: 1,
+      batchYieldUnit: "l",
+      ingredients: [
+        { name: "Sucre", qty: "500 g", supplier: "Épicerie Partielle" },
+        { name: "Vanille", qty: "1 pc" },
+      ],
+    },
+  });
+  await api("/fiches", {
+    token: account.token,
+    body: { ...base, id: granita, title: "Granité vanille", portions: 4, ingredients: [{ name: "Sirop vanille", qty: "200 ml", subFicheId: syrup }] },
+  });
+
+  const costing = await api<{ food_cost: { complete: boolean; incomplete: unknown[] } }>(`/fiches/${granita}/costing`, { token: account.token });
+  expect(costing.food_cost.complete).toBe(false);
+  expect(costing.food_cost.incomplete).toEqual([{ name: "Sirop vanille", reason: "sub_recipe", missing: ["Vanille"] }]);
+
+  await openApp(page, account);
+  await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+  await page.locator(".library-index-row .library-title", { hasText: "Granité vanille" }).first().click();
+  const partial = page.locator(".preview .foodcost-incomplete");
+  await expect(partial.locator("summary")).toHaveText("Coût partiel · 0/1 ingrédients");
+  await partial.locator("summary").click();
+  await expect(partial).toContainText("Sirop vanille : sous-recette chiffrée en partie, prix manquants : Vanille");
+  // Le coût affiché reste celui de l'API : 200 ml × 1 €/l = 0,20 € pour 4 portions.
+  await expect(page.locator(".preview .foodcost-value")).toHaveText(formatCurrency(0.05));
+});

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { FicheTechnique } from "../types/fiche";
 import { ingredientCostIssue, formatCurrency } from "../utils/costing";
 import { ficheCostReport, lineCost } from "../utils/ficheCostReport";
+import type { SubRecipeCost } from "../utils/subRecipeCosts";
 import { localeByLang, t, type Lang } from "../i18n";
 import { costIssueText } from "../utils/costIssueText";
 import { GuideLink } from "./LegalLinks";
@@ -12,24 +13,26 @@ type Props = {
   getPriceForIngredient: (
     ing: FicheTechnique["ingredients"][number]
   ) => { unitPrice: number | null; unit: string | null } | null;
+  /** Coûts des sous-recettes : une sous-recette chiffrée en partie rend le coût incomplet. */
+  subRecipeCosts?: Record<string, SubRecipeCost>;
   /** Appelé quand toutes les lignes ont un coût (étape « Vérifier le food cost »). */
   onFoodCostComplete?: () => void;
 };
 
-export default function FichePreview({ fiche, lang, getPriceForIngredient, onFoodCostComplete }: Props) {
+export default function FichePreview({ fiche, lang, getPriceForIngredient, subRecipeCosts, onFoodCostComplete }: Props) {
   const hasSupplier = fiche.ingredients.some((ing) => ing.supplier?.trim());
   const hasPricing = fiche.ingredients.some((ing) => {
     const info = getPriceForIngredient(ing);
     return info?.unitPrice != null && info.unit;
   });
   // Même calcul que l'API (GET /api/fiches/:id/costing) : src/utils/ficheCostReport.ts.
-  const report = ficheCostReport(fiche, getPriceForIngredient);
+  const report = ficheCostReport(fiche, getPriceForIngredient, subRecipeCosts);
   const foodCost = report.summary;
   const totalFoodCost = report.total;
 
   useEffect(() => {
-    if (foodCost.complete) onFoodCostComplete?.();
-  }, [foodCost.complete, fiche.id, onFoodCostComplete]);
+    if (report.complete) onFoodCostComplete?.();
+  }, [report.complete, fiche.id, onFoodCostComplete]);
   const foodCostPerPortion = report.perPortion;
   const batchUnitCost = report.batchUnitCost;
   const selling = report.selling;
@@ -112,11 +115,11 @@ export default function FichePreview({ fiche, lang, getPriceForIngredient, onFoo
               </div>
             </dl>
           )}
-          {!foodCost.complete && foodCost.ingredientCount > 0 && (
+          {!report.complete && foodCost.ingredientCount > 0 && (
             <details className="foodcost-incomplete">
               <summary>
                 {t(lang, "preview.foodCostPartial", {
-                  calculated: foodCost.calculatedCount,
+                  calculated: report.calculatedCount,
                   total: foodCost.ingredientCount,
                 })}
               </summary>
@@ -131,6 +134,15 @@ export default function FichePreview({ fiche, lang, getPriceForIngredient, onFoo
                       const issue = ingredientCostIssue(ingredient);
                       return issue ? ` : ${costIssueText(lang, issue)}` : null;
                     })()}
+                  </li>
+                ))}
+                {report.partialSubRecipes.map((partial, index) => (
+                  <li key={`partial-${partial.subFicheId}-${index}`}>
+                    <strong>{partial.name}</strong>
+                    {" : "}
+                    {partial.missing.length
+                      ? t(lang, "costIssue.subRecipePartial", { missing: partial.missing.join(", ") })
+                      : t(lang, "costIssue.subRecipePartialNoList")}
                   </li>
                 ))}
               </ul>

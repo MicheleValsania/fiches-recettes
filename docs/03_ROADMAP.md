@@ -43,7 +43,6 @@ Ordine deciso. Ogni passo è una PR verso `main` con i suoi test; il successivo 
 
 ## Idee non decise
 
-- Allineare l'anteprima all'API sulle sotto-ricette costate in parte.
 - Densità per prodotto (conversione peso ↔ volume); allergeni dedotti dai prodotti.
 - Sezione Report stampabili (proposta in [`archive/creazione_reports.md`](archive/creazione_reports.md)).
 - Import Factur-X / UBL in CookOps per i prezzi dalle fatture elettroniche.

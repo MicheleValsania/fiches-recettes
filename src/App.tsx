@@ -739,7 +739,7 @@ export default function App() {
 
           root.render(
             <div className="preview-inner">
-              <FichePreview fiche={current} lang={lang} getPriceForIngredient={getLocalPrice} />
+              <FichePreview fiche={current} lang={lang} getPriceForIngredient={getLocalPrice} subRecipeCosts={localSubCosts} />
             </div>
           );
 
@@ -1489,6 +1489,7 @@ export default function App() {
                   fiche={fiche}
                   lang={lang}
                   getPriceForIngredient={getPriceForIngredient}
+                  subRecipeCosts={subRecipeCosts}
                   onFoodCostComplete={onFoodCostComplete}
                 />
               </div>

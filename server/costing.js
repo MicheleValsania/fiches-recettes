@@ -51,13 +51,14 @@ export function costingContract(fiche, { report, subRecipes }) {
         ...(sub?.missing?.length ? { missing: sub.missing } : {}),
         ...(sub?.error ? { sub_recipe_error: sub.error } : {}),
       });
-    } else if (sub && !sub.complete) {
-      // Sous-recette chiffrée en partie : la ligne a un coût, mais il est sous-estimé.
-      incomplete.push({ name: line.name, reason: "sub_recipe", ...(sub.missing?.length ? { missing: sub.missing } : {}) });
+    } else {
+      // Sous-recette chiffrée en partie (règle partagée avec l'aperçu) : coût présent mais sous-estimé.
+      const partial = line.subFicheId ? report.partialSubRecipes.find((item) => item.subFicheId === line.subFicheId) : null;
+      if (partial) incomplete.push({ name: line.name, reason: "sub_recipe", ...(partial.missing.length ? { missing: partial.missing } : {}) });
     }
   });
 
-  const complete = report.complete && incomplete.length === 0;
+  const complete = report.complete;
   const sellingTtc = Number(fiche.sellingPriceTtc);
   const hasSellingPrice = Number.isFinite(sellingTtc) && sellingTtc > 0;
   const vatRatePct = Number.isFinite(Number(fiche.vatRatePct)) && Number(fiche.vatRatePct) >= 0 ? Number(fiche.vatRatePct) : DEFAULT_VAT_RATE_PCT;
@@ -71,7 +72,7 @@ export function costingContract(fiche, { report, subRecipes }) {
       known_total_ht: report.total,
       known_per_portion_ht: report.perPortion,
       complete,
-      calculated_lines: report.summary.calculatedCount,
+      calculated_lines: report.calculatedCount,
       ingredient_lines: report.summary.ingredientCount,
       unit_cost: report.batchUnitCost ? { unit_price_ht: report.batchUnitCost.unitPrice, unit: report.batchUnitCost.unit } : null,
       incomplete,
