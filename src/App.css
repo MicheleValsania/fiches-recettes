@@ -1443,21 +1443,8 @@
     grid-template-columns: 1fr;
   }
 
-  .grid-ingredients-main,
-  .grid-ingredients-extra {
-    grid-template-columns: 1fr;
-  }
-
-  .grid-steps,
-  .grid-single {
-    grid-template-columns: 1fr;
-  }
-
-  .icon-button {
-    width: 100%;
-  }
-
-  .preview-columns {
+  /* Le reste de la mise en page téléphone : bloc « Téléphone » en fin de fichier. */
+  .preview .preview-columns {
     grid-template-columns: 1fr;
   }
 
@@ -1672,7 +1659,7 @@
 @media (max-width: 760px) {
   .field-row--costing,
   .grid-ingredients-subrecipe,
-  .foodcost-metrics {
+  .preview .foodcost-metrics {
     grid-template-columns: 1fr 1fr;
   }
 }
@@ -1888,4 +1875,115 @@
 .members-subtitle {
   margin: 12px 0 4px;
   font-size: 13px;
+}
+
+/* Téléphone (écran seulement).
+   Les règles sur la fiche visent `.preview .sheet` : la copie A4 du PDF, posée hors de .preview,
+   garde la mise en page du papier, quel que soit l'appareil. */
+@media screen and (max-width: 720px) {
+  /* En-tête : plus collé en haut de l'écran (il en couvrait la moitié), logo réduit, boutons qui passent à la ligne. */
+  .topbar {
+    position: static;
+    padding: 12px;
+  }
+  .topbar-spacer {
+    display: none;
+  }
+  .brand-logo-image {
+    height: 48px;
+  }
+  .topbar-controls {
+    justify-self: stretch;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .topbar-controls .lang-switch {
+    width: auto;
+  }
+  .topbar-controls .btn,
+  .compact-toggle {
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+  .toolbar {
+    gap: 8px;
+  }
+  .toolbar .btn,
+  .toolbar .btn-fiche,
+  .toolbar .nav-btn {
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 14px;
+  }
+
+  /* Éditeur : nom sur toute la largeur, puis quantité et notes côte à côte, boutons sur une ligne. */
+  .grid-ingredients-main,
+  .grid-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .grid-ingredients-main > :first-child,
+  .grid-steps > :first-child {
+    grid-column: 1 / -1;
+  }
+  .grid-ingredients-main > :nth-child(2),
+  .grid-ingredients-main > :nth-child(3) {
+    grid-column: span 2;
+  }
+  .grid-ingredients-main .icon-button,
+  .grid-steps .icon-button {
+    width: 100%;
+  }
+  .grid-ingredients-extra {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .grid-ingredients-extra > input:nth-of-type(-n + 2) {
+    grid-column: 1 / -1;
+  }
+  .grid-single {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+  /* Même grille pour les cases à cocher de l'étiquette : une par ligne. */
+  .grid-single > .field-checkbox {
+    grid-column: 1 / -1;
+  }
+  /* HACCP, conservation, étiquette : 5 colonnes de 120 px minimum débordaient de l'écran. */
+  .haccp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .haccp-grid-note {
+    grid-template-columns: 1fr;
+  }
+
+  /* Aperçu : la fiche suit la largeur de l'écran au lieu d'une feuille A4 coupée à droite. */
+  .preview {
+    padding: 6px;
+    min-height: 0;
+  }
+  .preview .sheet {
+    width: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 18px 14px;
+  }
+  .preview .preview-header {
+    flex-wrap: wrap;
+  }
+  .preview .preview-title {
+    font-size: 22px;
+    overflow-wrap: anywhere;
+  }
+  /* Le tableau des ingrédients défile dans sa largeur s'il ne tient pas. */
+  .preview .preview-table {
+    display: block;
+    overflow-x: auto;
+    font-size: 13px;
+  }
+  .preview .preview-table .col-qty,
+  .preview .preview-table .col-price,
+  .preview .preview-table .col-cost {
+    width: auto;
+  }
 }
