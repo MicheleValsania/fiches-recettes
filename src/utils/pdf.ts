@@ -44,6 +44,11 @@ function mountA4Copy(element: HTMLElement) {
   sheet.style.margin = "0";
   sheet.style.border = "none";
   sheet.style.boxShadow = "none";
+  // Sur téléphone (Safari iOS surtout), le navigateur grossit le texte d'un bloc plus large que
+  // l'écran : les lignes se coupent comme si le texte était plus gros, mais html2canvas le dessine
+  // à sa vraie taille, d'où des mots très espacés. On bloque ce grossissement sur la copie.
+  host.style.setProperty("-webkit-text-size-adjust", "100%");
+  host.style.setProperty("text-size-adjust", "100%");
 
   // html2canvas dessine mal <details> : on garde ce que l'écran montre (le résumé, et le
   // contenu seulement si le bloc est ouvert), en simples blocs.
@@ -98,10 +103,20 @@ export async function renderElementToA4PdfBlob(element: HTMLElement): Promise<Bl
     const { candidates, blocks } = breakCandidates(sheet);
     const breaks = choosePageBreaks(totalPx, firstPagePx, nextPagePx, candidates, blocks);
 
+    // La copie est mise en page dans une fenêtre aussi large que la feuille, pas que l'écran :
+    // ni règles « téléphone » du CSS, ni grossissement du texte, quel que soit l'appareil.
+    const captureWindowWidth = Math.ceil(sheet.getBoundingClientRect().width) + 32;
     const canvas = await html2canvas(sheet, {
       scale: CAPTURE_SCALE,
       useCORS: true,
       backgroundColor: "#ffffff",
+      windowWidth: Math.max(window.innerWidth, captureWindowWidth),
+      onclone: (clonedDocument) => {
+        for (const root of [clonedDocument.documentElement, clonedDocument.body]) {
+          root.style.setProperty("-webkit-text-size-adjust", "100%");
+          root.style.setProperty("text-size-adjust", "100%");
+        }
+      },
     });
     const ratio = canvas.height / totalPx; // px du canvas par px CSS
 
