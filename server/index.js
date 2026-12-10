@@ -15,6 +15,10 @@ import {
 import { seedExample } from "./exampleData.js";
 import { MANAGER_ROLES, createSitesForCategories, ensureCategorySchema, registerCategoryRoutes } from "./categories.js";
 import { registerMergeRoutes } from "./merge.js";
+// Les modules partagés avec l'application (src/utils/*.ts) sont importés tels quels :
+// Node ≥ 22.18 efface les types à la volée (package.json → engines). Avec un Node plus ancien,
+// le démarrage échoue sur ERR_UNKNOWN_FILE_EXTENSION.
+import { registerCostingRoutes } from "./costing.js";
 import { auditFor, ensureAuditSchema, purgeOldAudit, registerAuditRoutes } from "./audit.js";
 import { withTransaction as withPoolTransaction } from "./transaction.js";
 import { ensureMemberInviteSchema, registerMemberRoutes, registerPublicInviteRoutes } from "./memberInvites.js";
@@ -719,14 +723,7 @@ route("post", "/api/account/password", async (req, res) => {
   res.json({ ok: true });
 });
 
-// Food cost calculé avec les modules TypeScript de l'application (server/costing.js) :
-// Node ≥ 22.18 les exécute directement. Message clair plutôt qu'une erreur de chargement.
-if (!process.features?.typescript) {
-  throw new Error(
-    `Node.js ${process.version} cannot run the shared TypeScript modules (src/utils). Use Node.js >= 22.18 (package.json "engines").`
-  );
-}
-const { registerCostingRoutes } = await import("./costing.js");
+// Food cost calculé avec les modules TypeScript de l'application (server/costing.js).
 registerCostingRoutes({ route, pool, tenantId });
 
 registerCategoryRoutes({ route, pool, tenantId });

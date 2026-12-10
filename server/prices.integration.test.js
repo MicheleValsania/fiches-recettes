@@ -181,3 +181,28 @@ test(
     assert.equal(all.payload.length, 2);
   }
 );
+
+test(
+  "CookOps prices find a supplier written with different punctuation, as the app would",
+  { skip: !testDatabaseUrl, timeout: 30_000 },
+  async (t) => {
+    const { baseUrl } = await startIntegrationServer(t);
+    const token = await loginLegacy(baseUrl);
+    const supplier = (await request(baseUrl, "/api/suppliers", { method: "POST", token, body: { name: "Metro Cash & Carry" } })).payload;
+    await request(baseUrl, `/api/suppliers/${supplier.id}/products`, {
+      method: "POST",
+      token,
+      body: { name: "Beurre", supplierCode: "B01", unitPrice: 10, unit: "kg" },
+    });
+
+    const push = await request(baseUrl, "/api/integration/supplier-prices", {
+      method: "POST",
+      serviceToken: INTEGRATION_SERVICE_TOKEN,
+      body: { updates: [{ ref: "ponctuation-1", supplier_name: "metro cash carry", supplier_code: "b01", unit_price: 11, unit: "kg" }] },
+    });
+    assert.equal(push.response.status, 200);
+    assert.equal(push.payload.results[0].status, "updated");
+    const products = (await request(baseUrl, `/api/suppliers/${supplier.id}/products`, { token })).payload;
+    assert.equal(Number(products[0].unitPrice), 11);
+  }
+);
