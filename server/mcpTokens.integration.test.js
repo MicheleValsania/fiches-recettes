@@ -223,3 +223,66 @@ test("repeated wrong MCP server secrets are rate limited", options, async (t) =>
   assert.equal(blocked.payload.retryable, true);
   assert.ok(Number(blocked.response.headers.get("retry-after")) > 0);
 });
+
+test("a token stays bound to its user and tenant, even for a member of several tenants", options, async (t) => {
+  const { baseUrl, pool } = await startIntegrationServer(t, { env: { MCP_SERVER_SECRET: MCP_SECRET } });
+  const a = await registerTenant(baseUrl, { email: "multi-a@example.test", organizationName: "Tenant Multi A" });
+  const b = await registerTenant(baseUrl, { email: "multi-b@example.test", organizationName: "Tenant Multi B" });
+  const ficheB = crypto.randomUUID();
+  await request(baseUrl, "/api/fiches", { method: "POST", token: b.token, body: fiche(ficheB, "Fiche B") });
+
+  // Le propriétaire de A est aussi membre de B (cas que l'interface ne crée pas, mais que la base permet).
+  const { rows } = await pool.query("SELECT id FROM app_users WHERE email = 'multi-a@example.test'");
+  const userA = rows[0].id;
+  await pool.query("INSERT INTO tenant_memberships (tenant_id, user_id, role) VALUES ($1, $2, 'owner')", [b.tenantId, userA]);
+
+  const created = await createToken(baseUrl, a.token, { name: "Lié à A" });
+  const stored = await pool.query("SELECT tenant_id, user_id FROM mcp_tokens WHERE id = $1", [created.payload.tokenInfo.id]);
+  assert.deepEqual(stored.rows[0], { tenant_id: a.tenantId, user_id: userA });
+
+  const credential = (await exchange(baseUrl, created.payload.token)).payload.access_token;
+  assert.equal((await request(baseUrl, `/api/fiches/${ficheB}`, { token: credential })).response.status, 404);
+  assert.ok(!(await request(baseUrl, "/api/fiches", { token: credential })).payload.some((item) => item.id === ficheB));
+
+  // Retiré de A mais toujours membre de B : le jeton de A ne vaut plus, il ne bascule pas sur B.
+  await pool.query("DELETE FROM tenant_memberships WHERE tenant_id = $1 AND user_id = $2", [a.tenantId, userA]);
+  assert.equal((await exchange(baseUrl, created.payload.token)).payload.code, "unauthorized");
+  assert.equal((await request(baseUrl, "/api/fiches", { token: credential })).response.status, 401);
+});
+
+test("the previous MCP server secret is accepted during a rotation", options, async (t) => {
+  const previous = "previous-integration-mcp-server-secret-012345";
+  const { baseUrl } = await startIntegrationServer(t, { env: { MCP_SERVER_SECRET: MCP_SECRET, MCP_SERVER_SECRET_PREVIOUS: previous } });
+  const owner = await registerTenant(baseUrl, { email: "rotation@example.test", organizationName: "Tenant Rotation" });
+  const created = await createToken(baseUrl, owner.token, { name: "Rotation" });
+  assert.equal((await exchange(baseUrl, created.payload.token, MCP_SECRET)).response.status, 200);
+  assert.equal((await exchange(baseUrl, created.payload.token, previous)).response.status, 200);
+  assert.equal((await exchange(baseUrl, created.payload.token, "another-secret-of-sufficient-length-000000")).response.status, 401);
+  process.env.MCP_SERVER_SECRET_PREVIOUS = "";
+});
+
+test("an unreadable body is refused with 400 and never written to the logs", options, async (t) => {
+  const { baseUrl } = await startIntegrationServer(t, { env: { MCP_SERVER_SECRET: MCP_SECRET } });
+  const secretPart = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_xyzw";
+  const logged = [];
+  const original = console.error;
+  console.error = (...args) => logged.push(args.map((arg) => (typeof arg === "string" ? arg : JSON.stringify(arg))).join(" "));
+  t.after(() => {
+    console.error = original;
+  });
+
+  const response = await fetch(`${baseUrl}/api/mcp/exchange`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-MCP-Server-Secret": MCP_SECRET },
+    body: `{"token":"frm_${secretPart}"`,
+  });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { ok: false, error: "invalid_body" });
+  const login = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: `{"email":"x@example.test","password":"${secretPart}`,
+  });
+  assert.equal(login.status, 400);
+  assert.ok(logged.every((line) => !line.includes(secretPart)), logged.join("\n"));
+});

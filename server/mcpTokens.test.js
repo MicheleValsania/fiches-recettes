@@ -32,3 +32,21 @@ test("the scope wins over the role: no direct write through MCP", () => {
   assert.equal(mcpAccessError("POST", "/account/mcp-tokens", ["read", "propose"]).code, "forbidden");
   assert.equal(mcpAccessError("GET", "/fiches", []).code, "scope_missing");
 });
+
+test("deny by default: variants of an allowed path are refused, not normalised", () => {
+  for (const [method, path] of [
+    ["GET", "/fiches/"],
+    ["GET", "/FICHES"],
+    ["GET", "//fiches"],
+    ["GET", "/fiches/abc/costing/"],
+    ["GET", "/fiches/abc/other"],
+    ["GET", "/suppliers/s1/products/p1"],
+    ["PUT", "/fiches/abc"],
+    ["PATCH", "/fiches/abc/archive"],
+    ["OPTIONS", "/fiches"],
+    ["GET", "/costing/preview"],
+    ["POST", "/fiches/abc/costing"],
+  ]) {
+    assert.notEqual(mcpAccessError(method, path, ["read", "propose"]), null, `${method} ${path}`);
+  }
+});

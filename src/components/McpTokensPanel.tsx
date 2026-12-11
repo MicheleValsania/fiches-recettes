@@ -16,7 +16,9 @@ const copies = {
     access: "Accès",
     read: "Lecture",
     readPropose: "Lecture + propositions",
-    proposeHelp: "Les propositions (prix, produits, fiches) devront être approuvées ici ; elles ne sont pas encore disponibles.",
+    readProposeOption: "Lecture + propositions (pas encore disponible)",
+    proposeHelp:
+      "Propositions : fonction pas encore disponible. Quand elle le sera, l'IA pourra proposer des prix, produits ou fiches, à approuver ici ; aujourd'hui ce jeton ne permet que la lecture.",
     duration: "Durée",
     days: "{days} jours",
     create: "Créer le jeton",
@@ -46,7 +48,9 @@ const copies = {
     access: "Accesso",
     read: "Lettura",
     readPropose: "Lettura + proposte",
-    proposeHelp: "Le proposte (prezzi, prodotti, fiches) andranno approvate qui; non sono ancora disponibili.",
+    readProposeOption: "Lettura + proposte (non ancora disponibile)",
+    proposeHelp:
+      "Proposte: funzione non ancora disponibile. Quando lo sarà, l'IA potrà proporre prezzi, prodotti o fiches da approvare qui; oggi questo token permette solo la lettura.",
     duration: "Durata",
     days: "{days} giorni",
     create: "Crea il token",
@@ -76,7 +80,9 @@ const copies = {
     access: "Access",
     read: "Read",
     readPropose: "Read + proposals",
-    proposeHelp: "Proposals (prices, products, sheets) will need approval here; they are not available yet.",
+    readProposeOption: "Read + proposals (not available yet)",
+    proposeHelp:
+      "Proposals: not available yet. When they are, the AI will be able to propose prices, products or sheets for approval here; today this token can only read.",
     duration: "Duration",
     days: "{days} days",
     create: "Create token",
@@ -190,7 +196,7 @@ export default function McpTokensPanel({ lang }: { lang: Lang }) {
             onChange={(event) => setWithPropose(event.target.value === "propose")}
           >
             <option value="read">{c.read}</option>
-            {canPropose ? <option value="propose">{c.readPropose}</option> : null}
+            {canPropose ? <option value="propose">{c.readProposeOption}</option> : null}
           </select>
         </label>
         <label className="field">
