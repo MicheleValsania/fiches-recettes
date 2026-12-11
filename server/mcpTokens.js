@@ -99,12 +99,15 @@ function tokenStatus(row) {
  * Échange réservé au serveur MCP (sans session) : son secret + un jeton personnel → credential
  * interne de 5 minutes. Déclarée avant le contrôle de session. Sans MCP_SERVER_SECRET : 404.
  */
-export function registerMcpExchangeRoute({ route, getPool, auth, serverSecret, attempts }) {
-  const secret = String(serverSecret || "").trim();
+export function registerMcpExchangeRoute({ route, getPool, auth, serverSecrets, attempts }) {
+  // Secret courant, puis éventuellement le précédent pendant une rotation.
+  const secrets = (serverSecrets ?? []).map((value) => String(value || "").trim()).filter(Boolean);
+  // Chaque secret est comparé à temps constant, sans s'arrêter au premier : la durée ne dit pas lequel a servi.
+  const secretMatches = (candidate) => secrets.map((secret) => safeEqual(candidate, secret)).some(Boolean);
 
   route("post", "/api/mcp/exchange", async (req, res) => {
     res.set("Cache-Control", "no-store");
-    if (!secret || !auth.authRequired) return mcpError(res, 404, "not_found", "MCP access is not enabled.");
+    if (secrets.length === 0 || !auth.authRequired) return mcpError(res, 404, "not_found", "MCP access is not enabled.");
 
     // Le secret du serveur MCP est la seule porte : ses échecs bloquent l'adresse IP.
     // Un jeton personnel inconnu ne bloque rien (256 bits, et tous les appels viennent du serveur MCP).
@@ -116,7 +119,7 @@ export function registerMcpExchangeRoute({ route, getPool, auth, serverSecret, a
         .status(429)
         .json({ ok: false, code: "rate_limited", message: "Too many attempts.", retryable: true, retry_after: block.retryAfterSeconds });
     }
-    if (!safeEqual(req.get("x-mcp-server-secret") || "", secret)) {
+    if (!secretMatches(req.get("x-mcp-server-secret") || "")) {
       attempts.recordFailure(ipKey);
       return mcpError(res, 401, "unauthorized", "Invalid MCP server credential.");
     }

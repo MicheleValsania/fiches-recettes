@@ -4,6 +4,7 @@ import pg from "pg";
 import crypto from "node:crypto";
 import { createAuth, createLoginAttemptTracker, safeEqual } from "./auth.js";
 import { asyncRoute } from "./http.js";
+import { isBodyParserError, safeErrorSummary } from "./logSafety.js";
 import { hashPassword, verifyPassword } from "./passwords.js";
 import { createSessionValidator } from "./sessionAccess.js";
 import {
@@ -51,6 +52,9 @@ const allowDbReset = process.env.ALLOW_DB_RESET === "true";
 const dbResetToken = (process.env.DB_RESET_TOKEN || "").trim();
 // Secret du serveur MCP pour POST /api/mcp/exchange (Spécification MCP v1.3, §3). Vide : accès MCP désactivé.
 const mcpServerSecret = (process.env.MCP_SERVER_SECRET || "").trim();
+// Rotation sans coupure : l'ancien secret reste accepté tant que MCP_SERVER_SECRET_PREVIOUS est défini
+// (procédure : docs/01_OPERATIONS_RUNBOOK.md § 2).
+const mcpServerSecretPrevious = (process.env.MCP_SERVER_SECRET_PREVIOUS || "").trim();
 const requestedTokenTtl = Number(process.env.AUTH_TOKEN_TTL_SECONDS || 8 * 60 * 60);
 const tokenTtlSeconds = Number.isFinite(requestedTokenTtl) && requestedTokenTtl > 0
   ? requestedTokenTtl
@@ -72,11 +76,18 @@ if (!defaultTenantId || !defaultTenantSlug || !defaultTenantName) {
 if (registrationEnabled && !registrationInviteCode) {
   throw new Error("REGISTRATION_INVITE_CODE is required when REGISTRATION_ENABLED=true.");
 }
-if (mcpServerSecret && mcpServerSecret.length < 32) {
-  throw new Error("MCP_SERVER_SECRET must be at least 32 characters.");
+if (mcpServerSecretPrevious && !mcpServerSecret) {
+  throw new Error("MCP_SERVER_SECRET_PREVIOUS requires MCP_SERVER_SECRET.");
 }
-if (mcpServerSecret && (safeEqual(mcpServerSecret, serviceToken) || safeEqual(mcpServerSecret, authTokenSecret))) {
-  throw new Error("MCP_SERVER_SECRET must differ from FICHES_SERVICE_TOKEN and AUTH_TOKEN_SECRET.");
+for (const [name, value] of [["MCP_SERVER_SECRET", mcpServerSecret], ["MCP_SERVER_SECRET_PREVIOUS", mcpServerSecretPrevious]]) {
+  if (!value) continue;
+  if (value.length < 32) throw new Error(`${name} must be at least 32 characters.`);
+  if (safeEqual(value, serviceToken) || safeEqual(value, authTokenSecret)) {
+    throw new Error(`${name} must differ from FICHES_SERVICE_TOKEN and AUTH_TOKEN_SECRET.`);
+  }
+}
+if (mcpServerSecretPrevious && safeEqual(mcpServerSecretPrevious, mcpServerSecret)) {
+  throw new Error("MCP_SERVER_SECRET_PREVIOUS must differ from MCP_SERVER_SECRET.");
 }
 if (allowDbReset && !dbResetToken) {
   throw new Error("DB_RESET_TOKEN is required when ALLOW_DB_RESET=true.");
@@ -285,7 +296,7 @@ route("post", "/api/auth/register", async (req, res) => {
       res.status(409).json({ ok: false, error: "account_exists" });
       return;
     }
-    console.error("registration failed", error);
+    console.error("registration failed", safeErrorSummary(error));
     res.status(500).json({ ok: false, error: "registration_failed" });
     return;
   } finally {
@@ -313,7 +324,13 @@ registerPublicInviteRoutes({ route, getPool: () => pool, auth, loginAttempts });
 // Mot de passe oublié : lien par e-mail (sans session).
 registerPasswordResetRoutes({ route, getPool: () => pool, emailService, loginAttempts });
 // Serveur MCP : jeton personnel → credential interne de 5 minutes (server/mcpTokens.js).
-registerMcpExchangeRoute({ route, getPool: () => pool, auth, serverSecret: mcpServerSecret, attempts: mcpExchangeAttempts });
+registerMcpExchangeRoute({
+  route,
+  getPool: () => pool,
+  auth,
+  serverSecrets: [mcpServerSecret, mcpServerSecretPrevious],
+  attempts: mcpExchangeAttempts,
+});
 
 app.use("/api", asyncRoute(async (req, res, next) => {
   if (req.path === "/health") {
@@ -972,7 +989,7 @@ route("put", "/api/suppliers/:id", async (req, res) => {
     res.json(rows[0]);
   } catch (err) {
     await client.query("ROLLBACK");
-    console.error("rename supplier failed", err);
+    console.error("rename supplier failed", safeErrorSummary(err));
     if (err?.code === "23505") {
       return res.status(409).json({ error: "Duplicate name" });
     }
@@ -1481,7 +1498,7 @@ route("put", "/api/suppliers/:id/products/:productId/name", async (req, res) => 
     res.json(rows[0]);
   } catch (err) {
     await client.query("ROLLBACK");
-    console.error("rename product failed", err);
+    console.error("rename product failed", safeErrorSummary(err));
     if (err?.code === "23505") {
       return res.status(409).json({ error: "Duplicate name" });
     }
@@ -1515,7 +1532,13 @@ app.use((error, _req, res, next) => {
     next(error);
     return;
   }
-  console.error("unhandled API error", error);
+  // Corps illisible (JSON invalide, trop gros) : erreur du client, jamais journalisée avec son contenu.
+  if (isBodyParserError(error)) {
+    const status = Number.isInteger(error.status) && error.status >= 400 && error.status < 500 ? error.status : 400;
+    res.status(status).json({ ok: false, error: status === 413 ? "payload_too_large" : "invalid_body" });
+    return;
+  }
+  console.error("unhandled API error", safeErrorSummary(error));
   res.status(500).json({ ok: false, error: "internal_error" });
 });
 

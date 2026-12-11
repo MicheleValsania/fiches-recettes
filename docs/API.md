@@ -29,6 +29,9 @@ Base: `https://fiches-recettes-backend-production.up.railway.app/api` in produzi
   - `GET /suppliers`, `/suppliers/:id/products`, `/suppliers/:id/products/:productId/price-history`, `/price-changes`
   - `GET /categories`, `/sites`
 - Esclusi: membri, registro, impostazioni, account, gestione dei token, route CookOps.
+- **Nessun inoltro di token** (Specifica §3): Express accetta solo la propria credenziale firmata. Un token `frm_`, un token OAuth o qualsiasi token non firmato dall'API è rifiutato; il server MCP deve sempre passare da `/mcp/exchange`.
+- **OAuth (percorso B, non implementato)**: il server MCP validerà l'access token OAuth (audience = risorsa MCP) e lo scambierà con la stessa credenziale interna. Cambierà solo la prova presentata a `/mcp/exchange` (una concessione OAuth al posto di un `frm_`, legata come oggi a utente + tenant + scope); la credenziale, l'elenco delle route e i controlli di Express restano identici.
+- Corpo illeggibile (JSON non valido, troppo grande): 400 `invalid_body` / 413 `payload_too_large`, mai registrato nei log.
 
 ## Pubbliche (senza sessione)
 

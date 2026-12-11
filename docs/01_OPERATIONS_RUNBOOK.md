@@ -27,6 +27,7 @@ Lo schema non ha migrazioni versionate: ogni modulo crea le sue tabelle con `CRE
 | `AUTH_TOKEN_TTL_SECONDS` | no | 28800 (8 h) |
 | `FICHES_SERVICE_TOKEN` | sì | uguale a `FICHES_API_SERVICE_TOKEN` di CookOps |
 | `MCP_SERVER_SECRET` | no | segreto del server MCP per `POST /api/mcp/exchange` (≥ 32 caratteri, diverso da `FICHES_SERVICE_TOKEN` e `AUTH_TOKEN_SECRET`); vuoto = connessioni IA disattivate. Stesso valore nel servizio MCP quando esisterà |
+| `MCP_SERVER_SECRET_PREVIOUS` | no | solo durante una rotazione: il secret precedente, accettato in aggiunta (stessi vincoli) |
 | `CORS_ALLOWED_ORIGINS` | sì | `https://fiches.chefside.fr` (più eventuali anteprime) |
 | `DEFAULT_TENANT_ID`, `DEFAULT_TENANT_SLUG`, `DEFAULT_TENANT_NAME` | sì | tenant storico del campeggio; **non cambiare** |
 | `LEGACY_LOGIN_ENABLED` | no | `false` (accesso storico disattivato) |
@@ -40,6 +41,13 @@ Lo schema non ha migrazioni versionate: ogni modulo crea le sue tabelle con `CRE
 | `PRICE_CHANGE_ALERT_PCT` | no | 15: variazione CookOps oltre la quale il prezzo è segnalato |
 | `ALLOW_DB_RESET`, `DB_RESET_TOKEN` | no | solo per test, mai in produzione |
 | `AUTH_DISABLED` | no | solo sviluppo locale |
+
+**Rotazione di `MCP_SERVER_SECRET`** (senza interruzione; anche subito in caso di sospetta fuga):
+1. Generare un nuovo valore (≥ 32 caratteri casuali, es. `openssl rand -base64 48`).
+2. API: `MCP_SERVER_SECRET_PREVIOUS` = valore attuale, `MCP_SERVER_SECRET` = nuovo valore; deploy. L'API accetta entrambi.
+3. Servizio MCP: nuovo valore; deploy.
+4. API: rimuovere `MCP_SERVER_SECRET_PREVIOUS`; deploy. Il vecchio valore non vale più.
+In caso di fuga, i passi 2-4 si fanno di seguito. Il secret non dà accesso ai dati da solo (serve anche un token personale `frm_`), ma permette di provarne. I token personali non cambiano. Per invalidare anche le credenziali interne già emesse (5 min) basta attendere 5 minuti; cambiare `AUTH_TOKEN_SECRET` chiude invece tutte le sessioni dell'app.
 
 L'API **rifiuta di partire** se manca un segreto obbligatorio o se la configurazione e-mail è incompleta, con un messaggio che nomina la variabile. Modelli: `.env.example` (locale), `.env.railway.example` (comandi dal PC verso Railway).
 

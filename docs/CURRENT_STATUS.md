@@ -1,6 +1,6 @@
 # Stato attuale di Fiches Recettes
 
-Ultimo aggiornamento: 11 dicembre 2026 · Branch: `main` (fino alla PR #44)
+Ultimo aggiornamento: 11 dicembre 2026 · Branch: `main` (fino alla PR #45)
 
 Fotografia di ciò che è in produzione oggi. Si aggiorna **con ogni PR** che cambia una funzione, un limite o un requisito. Come si opera: [`01_OPERATIONS_RUNBOOK.md`](01_OPERATIONS_RUNBOOK.md). Endpoint: [`API.md`](API.md).
 
@@ -66,7 +66,7 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 ## Limiti noti
 
 **Prima di aprire a più clienti**
-- Sessioni già aperte valide fino a 8 h dopo un cambio o recupero password (token senza stato).
+- Sessioni già aperte valide fino a 8 h dopo un cambio o recupero password (token senza stato), e token personali MCP non revocati: debito di sicurezza in [`03_ROADMAP.md`](03_ROADMAP.md).
 - Errori API in due forme (`{ error }` e `{ ok, code, message }`): da uniformare prima dell'MCP.
 - Rate limiting in memoria: va spostato su uno store condiviso prima di più istanze dell'API.
 - Migrazioni versionate.
