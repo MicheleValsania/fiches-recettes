@@ -1,6 +1,6 @@
 # Stato attuale di Fiches Recettes
 
-Ultimo aggiornamento: 10 dicembre 2026 · Branch: `main` (fino alla PR #42)
+Ultimo aggiornamento: 11 dicembre 2026 · Branch: `main` (fino alla PR #PR_MCP)
 
 Fotografia di ciò che è in produzione oggi. Si aggiorna **con ogni PR** che cambia una funzione, un limite o un requisito. Come si opera: [`01_OPERATIONS_RUNBOOK.md`](01_OPERATIONS_RUNBOOK.md). Endpoint: [`API.md`](API.md).
 
@@ -33,7 +33,7 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 - Account personali (`scrypt`), sessione firmata di 8 h in `sessionStorage`; cambio password; **password dimenticata via e-mail**.
 - Nuovo stabilimento dal portale con il codice d'invito globale; persone aggiunte con **inviti nominativi monouso (7 giorni) inviati per e-mail**. Un account = uno stabilimento.
 - Ruoli `owner`, `admin`, `editor`, `viewer` (tabella sotto).
-- Paramètres: nome, punti vendita e categorie, membri, **registro delle operazioni**.
+- Paramètres: nome, punti vendita e categorie, membri, **registro delle operazioni**, **Connecter votre IA** (token personali per il futuro server MCP).
 - Primi passi in 8 tappe, guida d'uso (`/guide/`, anche in Markdown per un'IA), pagine legali.
 - Uso da telefono: intestazione, editor e anteprima nella larghezza dello schermo.
 
@@ -53,6 +53,7 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 - Ruolo riletto a ogni richiesta: rimozione o declassamento immediati.
 - Inviti e link di nuova password: solo l'hash in base, monouso; limiti di tentativi su login, inviti, password.
 - **Registro delle operazioni** (`audit_log`): membri, password, eliminazioni, archiviazioni, fusioni, rinomine, prezzi (manuali, CSV, CookOps), parametri, script `membres:*`. Scritto nella transazione dell'operazione, non modificabile, letto da owner/admin, cancellato dopo 12 mesi.
+- **Token personali MCP** (`frm_…`): mostrati una volta, solo hash in base, scope `read` / `read + propose`, scadenza 30–365 giorni (default 90), max 10 attivi per persona, revoca; creazione e revoca nel registro. Validi solo tramite `POST /api/mcp/exchange` (secret `MCP_SERVER_SECRET`, vuoto = spento), che rilascia una credenziale di 5 minuti (`aud = fiches-api`, `via = mcp`). La credenziale legge solo un elenco chiuso di route, nessuna scrittura; token e ruolo riletti a ogni richiesta. Dettaglio: [`API.md`](API.md).
 - Accesso storico con password condivisa **disattivato** (`LEGACY_LOGIN_ENABLED=false`).
 - Connessioni Postgres chiuse lato server gestite senza fermare l'API.
 
@@ -82,8 +83,8 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 
 ## Test
 
-Unitari (calcolo costi, quantità, CSV, nomi, libreria, registro), server, integrazione su base temporanea (isolamento, prezzi, CookOps, membri, inviti, e-mail, registro, costing, fusioni, archivio, resilienza…) ed end-to-end nel browser (19 scenari, anche telefono e parità costing). Tutto in CI a ogni push. Dettaglio: runbook § 7.
+Unitari (calcolo costi, quantità, CSV, nomi, libreria, registro), server, integrazione su base temporanea (isolamento, prezzi, CookOps, membri, inviti, e-mail, registro, costing, token MCP e scope, fusioni, archivio, resilienza…) ed end-to-end nel browser (21 scenari, anche telefono, parità costing e connessione IA). Tutto in CI a ogni push. Dettaglio: runbook § 7.
 
 ## Prossimo
 
-Roadmap in [`03_ROADMAP.md`](03_ROADMAP.md): MCP secondo la Specifica v1.3, partendo dai token personali.
+Roadmap in [`03_ROADMAP.md`](03_ROADMAP.md): MCP secondo la Specifica v1.3, prossimo passo: errori uniformi sulle route usate dall'MCP, poi il server MCP v0 in sola lettura.

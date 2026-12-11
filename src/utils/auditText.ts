@@ -26,6 +26,7 @@ export type AuditCopy = {
   actors: Record<AuditEntry["actorKind"], string>;
   roles: Record<string, string>;
   csv: string;
+  scopes: { read: string; propose: string };
   actions: Record<string, string>;
 };
 
@@ -40,6 +41,7 @@ export const auditCopies: Record<Lang, AuditCopy> = {
     actors: { user: "", service: "CookOps", script: "Script (exploitation)", development: "Accès technique" },
     roles: { owner: "propriétaire", admin: "administrateur", editor: "rédacteur", viewer: "lecture seule" },
     csv: " (import CSV)",
+    scopes: { read: "lecture", propose: "lecture + propositions" },
     actions: {
       "member.invited": "Invitation créée pour {target} ({role})",
       "member.invite_revoked": "Invitation annulée pour {target}",
@@ -68,6 +70,8 @@ export const auditCopies: Record<Lang, AuditCopy> = {
       "category.renamed": "Catégorie renommée : {from} → {to}",
       "category.deleted": "Catégorie supprimée : {target}",
       "data.reset": "Données réinitialisées",
+      "mcp_token.created": "Connexion IA créée : {target} ({scopes})",
+      "mcp_token.revoked": "Connexion IA révoquée : {target}",
     },
   },
   it: {
@@ -80,6 +84,7 @@ export const auditCopies: Record<Lang, AuditCopy> = {
     actors: { user: "", service: "CookOps", script: "Script (gestione)", development: "Accesso tecnico" },
     roles: { owner: "proprietario", admin: "amministratore", editor: "redattore", viewer: "sola lettura" },
     csv: " (import CSV)",
+    scopes: { read: "lettura", propose: "lettura + proposte" },
     actions: {
       "member.invited": "Invito creato per {target} ({role})",
       "member.invite_revoked": "Invito annullato per {target}",
@@ -108,6 +113,8 @@ export const auditCopies: Record<Lang, AuditCopy> = {
       "category.renamed": "Categoria rinominata: {from} → {to}",
       "category.deleted": "Categoria eliminata: {target}",
       "data.reset": "Dati reimpostati",
+      "mcp_token.created": "Connessione IA creata: {target} ({scopes})",
+      "mcp_token.revoked": "Connessione IA revocata: {target}",
     },
   },
   en: {
@@ -120,6 +127,7 @@ export const auditCopies: Record<Lang, AuditCopy> = {
     actors: { user: "", service: "CookOps", script: "Script (operations)", development: "Technical access" },
     roles: { owner: "owner", admin: "administrator", editor: "editor", viewer: "read-only" },
     csv: " (CSV import)",
+    scopes: { read: "read", propose: "read + proposals" },
     actions: {
       "member.invited": "Invitation created for {target} ({role})",
       "member.invite_revoked": "Invitation cancelled for {target}",
@@ -148,6 +156,8 @@ export const auditCopies: Record<Lang, AuditCopy> = {
       "category.renamed": "Category renamed: {from} → {to}",
       "category.deleted": "Category deleted: {target}",
       "data.reset": "Data reset",
+      "mcp_token.created": "AI connection created: {target} ({scopes})",
+      "mcp_token.revoked": "AI connection revoked: {target}",
     },
   },
 };
@@ -168,6 +178,7 @@ export function describeAuditEntry(entry: AuditEntry, c: AuditCopy): string {
     to: isPrice ? price(d.to, d.toUnit) : entry.action === "member.role_changed" ? role(d.to) : String(d.to ?? ""),
     updated: Number(d.updated ?? 0),
     received: Number(d.received ?? 0),
+    scopes: Array.isArray(d.scopes) && d.scopes.includes("propose") ? c.scopes.propose : c.scopes.read,
   };
   const template = c.actions[entry.action];
   if (!template) return entry.action;

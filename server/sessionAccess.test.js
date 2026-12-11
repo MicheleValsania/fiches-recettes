@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createSessionValidator } from "./sessionAccess.js";
+import { createSessionValidator, effectiveScopes } from "./sessionAccess.js";
 
 const personalSession = {
   tenantId: "tenant-france",
@@ -41,3 +41,34 @@ test("legacy and service contexts do not require a personal membership", async (
   assert.equal(await validate(service), service);
 });
 
+
+const mcpSession = {
+  tenantId: "tenant-france",
+  userId: "user-1",
+  role: "owner",
+  kind: "session",
+  via: "mcp",
+  mcpTokenId: "token-1",
+  scopes: ["read", "propose"],
+};
+
+test("an MCP credential is valid only while its personal token is", async () => {
+  const membership = async () => ({ active: true, role: "editor" });
+  const active = createSessionValidator(membership, async () => ({ active: true, scopes: ["read", "propose"] }));
+  const revoked = createSessionValidator(membership, async () => null);
+  const noLookup = createSessionValidator(membership);
+
+  assert.deepEqual(await active(mcpSession), { ...mcpSession, role: "editor" });
+  assert.equal(await revoked(mcpSession), null);
+  assert.equal(await noLookup(mcpSession), null);
+  assert.equal(await active({ ...mcpSession, userId: null }), null);
+});
+
+test("a viewer's MCP credential keeps only the read scope", async () => {
+  const validate = createSessionValidator(
+    async () => ({ active: true, role: "viewer" }),
+    async () => ({ active: true, scopes: ["read", "propose"] })
+  );
+  assert.deepEqual((await validate(mcpSession)).scopes, ["read"]);
+  assert.deepEqual(effectiveScopes(["read", "propose", "admin"], "editor"), ["read", "propose"]);
+});

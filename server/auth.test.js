@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import test from "node:test";
 
-import { createAuth, createLoginAttemptTracker, safeEqual } from "./auth.js";
+import { MCP_CREDENTIAL_TTL_SECONDS, createAuth, createLoginAttemptTracker, safeEqual } from "./auth.js";
 
 function requestWith(headers = {}) {
   return {
@@ -104,4 +105,58 @@ test("login attempt tracking blocks repeated failures and resets after success",
   attempts.recordFailure("client");
   timestamp += 11_000;
   assert.equal(attempts.isBlocked("client").blocked, false);
+});
+
+test("MCP credentials carry audience, scopes and token id, and last five minutes", () => {
+  let timestamp = Date.parse("2026-12-11T10:00:00Z");
+  const auth = createAuth({ enabled: true, tokenSecret: "signing-secret", tenantId: "tenant-france", now: () => timestamp });
+  const credential = auth.issueMcpCredential({
+    tenantId: "tenant-italy",
+    userId: "user-1",
+    role: "editor",
+    tokenId: "token-1",
+    scopes: ["read", "propose"],
+  });
+
+  assert.deepEqual(auth.requestAuth(requestWith({ authorization: `Bearer ${credential.token}` })), {
+    tenantId: "tenant-italy",
+    userId: "user-1",
+    role: "editor",
+    kind: "session",
+    via: "mcp",
+    mcpTokenId: "token-1",
+    scopes: ["read", "propose"],
+  });
+  timestamp += MCP_CREDENTIAL_TTL_SECONDS * 1000 + 1000;
+  assert.equal(auth.readSessionToken(credential.token), null);
+});
+
+test("an MCP credential needs the read scope and a token id", () => {
+  const auth = createAuth({ enabled: true, tokenSecret: "signing-secret", tenantId: "tenant-france" });
+  assert.throws(() => auth.issueMcpCredential({ tenantId: "t", userId: "u", tokenId: "k", scopes: ["propose"] }));
+  assert.throws(() => auth.issueMcpCredential({ tenantId: "t", userId: "u", tokenId: "", scopes: ["read"] }));
+});
+
+test("application sessions never carry MCP fields and unknown audiences are refused", () => {
+  const secret = "signing-secret";
+  const auth = createAuth({ enabled: true, tokenSecret: secret, tenantId: "tenant-france" });
+  const forge = (claims) => {
+    const payload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 60, tid: "t", uid: "u", role: "owner", ...claims })).toString("base64url");
+    return `${payload}.${crypto.createHmac("sha256", secret).update(payload).digest("base64url")}`;
+  };
+
+  // Sessions émises avant l'ajout de `aud` : toujours lues comme sessions de l'application.
+  assert.equal(auth.readSessionToken(forge({})).userId, "u");
+  assert.equal(auth.readSessionToken(forge({ aud: "fiches-app" })).userId, "u");
+  assert.equal(auth.readSessionToken(forge({ aud: "cookops" })), null);
+  assert.equal(auth.readSessionToken(forge({ aud: "fiches-app", via: "mcp", tkn: "k", scp: ["read"] })), null);
+  assert.equal(auth.readSessionToken(forge({ aud: "fiches-api", tkn: "k", scp: ["read"] })), null);
+  assert.equal(auth.readSessionToken(forge({ aud: "fiches-api", via: "mcp", scp: ["read"] })), null);
+  assert.equal(auth.readSessionToken(forge({ aud: "fiches-api", via: "mcp", tkn: "k", scp: ["admin", "read"] })), null);
+  assert.equal(auth.readSessionToken(forge({ aud: "fiches-api", via: "mcp", tkn: "k", scp: ["read"] })).via, "mcp");
+});
+
+test("a personal token sent directly to the API is refused", () => {
+  const auth = createAuth({ enabled: true, tokenSecret: "signing-secret", tenantId: "tenant-france" });
+  assert.equal(auth.requestAuth(requestWith({ authorization: "Bearer frm_abcdefghijklmnopqrstuvwxyz" })), null);
 });

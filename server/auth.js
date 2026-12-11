@@ -2,6 +2,20 @@ import crypto from "node:crypto";
 
 const DEFAULT_TOKEN_TTL_SECONDS = 8 * 60 * 60;
 
+// Audiences des jetons signés par l'API.
+// - APP_AUDIENCE : session de l'application (navigateur). Les sessions émises avant l'ajout de `aud`
+//   n'en ont pas et sont lues comme des sessions de l'application jusqu'à leur expiration.
+// - MCP_AUDIENCE : credential interne remise au serveur MCP par POST /api/mcp/exchange
+//   (Spécification MCP v1.3, §3) : 5 minutes, `via = mcp`, scopes et id du jeton personnel.
+// Toute autre audience est refusée.
+export const APP_AUDIENCE = "fiches-app";
+export const MCP_AUDIENCE = "fiches-api";
+export const MCP_CREDENTIAL_TTL_SECONDS = 5 * 60;
+export const MCP_SCOPES = ["read", "propose"];
+// Préfixe des jetons personnels (server/mcpTokens.js). Un tel jeton n'est valable qu'auprès du
+// serveur MCP : présenté directement à l'API, il est refusé sans autre vérification.
+export const PERSONAL_TOKEN_PREFIX = "frm_";
+
 export function safeEqual(left, right) {
   const leftHash = crypto.createHash("sha256").update(String(left)).digest();
   const rightHash = crypto.createHash("sha256").update(String(right)).digest();
@@ -34,24 +48,45 @@ export function createAuth({
     return crypto.createHmac("sha256", normalizedTokenSecret).update(encodedPayload).digest("base64url");
   }
 
-  function issueSessionToken({ tenantId: sessionTenantId, userId = null, role = "owner" } = {}) {
-    if (!authRequired) return null;
-    const tokenTenantId = String(sessionTenantId || normalizedTenantId).trim();
-    if (!tokenTenantId) throw new Error("A tenantId is required to issue a session token.");
-    const expiresAt = Math.floor(now() / 1000) + tokenTtlSeconds;
+  function signPayload(claims, ttlSeconds) {
+    const expiresAt = Math.floor(now() / 1000) + ttlSeconds;
     const payload = Buffer.from(
-      JSON.stringify({
-        exp: expiresAt,
-        tid: tokenTenantId,
-        uid: userId ? String(userId) : null,
-        role: String(role || "viewer"),
-        nonce: crypto.randomBytes(16).toString("base64url"),
-      })
+      JSON.stringify({ ...claims, exp: expiresAt, nonce: crypto.randomBytes(16).toString("base64url") })
     ).toString("base64url");
     return {
       token: `${payload}.${sign(payload)}`,
       expiresAt: new Date(expiresAt * 1000).toISOString(),
     };
+  }
+
+  function issueSessionToken({ tenantId: sessionTenantId, userId = null, role = "owner" } = {}) {
+    if (!authRequired) return null;
+    const tokenTenantId = String(sessionTenantId || normalizedTenantId).trim();
+    if (!tokenTenantId) throw new Error("A tenantId is required to issue a session token.");
+    return signPayload(
+      { aud: APP_AUDIENCE, tid: tokenTenantId, uid: userId ? String(userId) : null, role: String(role || "viewer") },
+      tokenTtlSeconds
+    );
+  }
+
+  /** Credential interne pour le serveur MCP : jamais émise sans jeton personnel vérifié. */
+  function issueMcpCredential({ tenantId: credentialTenantId, userId, role, tokenId, scopes }) {
+    if (!authRequired) throw new Error("MCP credentials require authentication to be enabled.");
+    if (!credentialTenantId || !userId || !tokenId) throw new Error("tenantId, userId and tokenId are required.");
+    const validScopes = [...new Set(scopes)].filter((scope) => MCP_SCOPES.includes(scope));
+    if (!validScopes.includes("read")) throw new Error("An MCP credential needs at least the read scope.");
+    return signPayload(
+      {
+        aud: MCP_AUDIENCE,
+        via: "mcp",
+        tid: String(credentialTenantId),
+        uid: String(userId),
+        role: String(role || "viewer"),
+        tkn: String(tokenId),
+        scp: validScopes,
+      },
+      MCP_CREDENTIAL_TTL_SECONDS
+    );
   }
 
   function readSessionToken(token) {
@@ -64,12 +99,21 @@ export function createAuth({
       if (!Number.isFinite(parsed.exp) || parsed.exp <= Math.floor(now() / 1000)) return null;
       if (typeof parsed.tid !== "string" || !parsed.tid.trim()) return null;
       if (typeof parsed.role !== "string" || !parsed.role.trim()) return null;
-      return {
+      const session = {
         tenantId: parsed.tid,
         userId: typeof parsed.uid === "string" && parsed.uid ? parsed.uid : null,
         role: parsed.role,
         expiresAt: parsed.exp,
       };
+      if (parsed.aud === undefined || parsed.aud === APP_AUDIENCE) {
+        // Une session de l'application ne porte jamais les champs MCP.
+        return parsed.via === undefined && parsed.tkn === undefined ? session : null;
+      }
+      if (parsed.aud !== MCP_AUDIENCE || parsed.via !== "mcp") return null;
+      if (!session.userId || typeof parsed.tkn !== "string" || !parsed.tkn) return null;
+      if (!Array.isArray(parsed.scp) || !parsed.scp.includes("read")) return null;
+      if (parsed.scp.some((scope) => !MCP_SCOPES.includes(scope))) return null;
+      return { ...session, via: "mcp", mcpTokenId: parsed.tkn, scopes: [...parsed.scp] };
     } catch {
       return null;
     }
@@ -100,10 +144,14 @@ export function createAuth({
     const authorization = req.get("authorization") || "";
     const match = authorization.match(/^Bearer\s+(.+)$/i);
     if (!match) return null;
-    const session = readSessionToken(match[1]);
-    return session
-      ? { tenantId: session.tenantId, userId: session.userId, role: session.role, kind: "session" }
-      : null;
+    // Jeton personnel présenté directement : il ne vaut qu'auprès du serveur MCP.
+    if (match[1].trim().startsWith(PERSONAL_TOKEN_PREFIX)) return null;
+    const session = readSessionToken(match[1].trim());
+    if (!session) return null;
+    const context = { tenantId: session.tenantId, userId: session.userId, role: session.role, kind: "session" };
+    return session.via === "mcp"
+      ? { ...context, via: "mcp", mcpTokenId: session.mcpTokenId, scopes: session.scopes }
+      : context;
   }
 
   function requestIsAuthorized(req) {
@@ -112,6 +160,7 @@ export function createAuth({
 
   return {
     authRequired,
+    issueMcpCredential,
     issueSessionToken,
     passwordMatches,
     readSessionToken,

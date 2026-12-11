@@ -26,6 +26,7 @@ Lo schema non ha migrazioni versionate: ogni modulo crea le sue tabelle con `CRE
 | `AUTH_TOKEN_SECRET` | sì | segreto casuale; cambiarlo chiude tutte le sessioni |
 | `AUTH_TOKEN_TTL_SECONDS` | no | 28800 (8 h) |
 | `FICHES_SERVICE_TOKEN` | sì | uguale a `FICHES_API_SERVICE_TOKEN` di CookOps |
+| `MCP_SERVER_SECRET` | no | segreto del server MCP per `POST /api/mcp/exchange` (≥ 32 caratteri, diverso da `FICHES_SERVICE_TOKEN` e `AUTH_TOKEN_SECRET`); vuoto = connessioni IA disattivate. Stesso valore nel servizio MCP quando esisterà |
 | `CORS_ALLOWED_ORIGINS` | sì | `https://fiches.chefside.fr` (più eventuali anteprime) |
 | `DEFAULT_TENANT_ID`, `DEFAULT_TENANT_SLUG`, `DEFAULT_TENANT_NAME` | sì | tenant storico del campeggio; **non cambiare** |
 | `LEGACY_LOGIN_ENABLED` | no | `false` (accesso storico disattivato) |

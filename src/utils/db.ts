@@ -82,7 +82,7 @@ async function sendJson<T>(path: string, method: string, body?: unknown): Promis
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const payload = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(String(payload?.error || res.status), payload ?? {});
+  if (!res.ok) throw new ApiError(String(payload?.error || payload?.code || res.status), payload ?? {});
   return payload as T;
 }
 
@@ -107,6 +107,26 @@ export const revokeInvite = (id: string) => sendJson<{ ok: true }>(`/members/inv
 export const updateMemberRole = (userId: string, role: MemberRole) =>
   sendJson<{ ok: true; role: MemberRole }>(`/members/${encodeURIComponent(userId)}`, "PATCH", { role });
 export const removeMember = (userId: string) => sendJson<{ ok: true }>(`/members/${encodeURIComponent(userId)}`, "DELETE");
+
+// --- Jetons personnels pour connecter une IA (server/mcpTokens.js) ---
+
+export type McpScope = "read" | "propose";
+export type McpToken = {
+  id: string;
+  name: string;
+  hint: string;
+  scopes: McpScope[];
+  createdAt: string;
+  expiresAt: string;
+  lastUsedAt: string | null;
+  status: "active" | "expired";
+};
+
+export const listMcpTokens = () =>
+  sendJson<{ tokens: McpToken[]; allowedScopes: McpScope[]; allowedDays: number[]; defaultDays: number }>("/account/mcp-tokens", "GET");
+export const createMcpToken = (name: string, scopes: McpScope[], expiresInDays: number) =>
+  sendJson<{ token: string; tokenInfo: McpToken }>("/account/mcp-tokens", "POST", { name, scopes, expiresInDays });
+export const revokeMcpToken = (id: string) => sendJson<{ ok: true }>(`/account/mcp-tokens/${encodeURIComponent(id)}`, "DELETE");
 
 // --- Registre des opérations sensibles (propriétaire et administrateurs, lecture seule) ---
 
