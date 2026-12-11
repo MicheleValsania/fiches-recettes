@@ -16,6 +16,7 @@ Ordine deciso. Ogni passo è una PR verso `main` con i suoi test; il successivo 
 | Una sola normalizzazione dei nomi (§4.2) | #40 → #41 |
 | Token personali, `POST /api/mcp/exchange`, `aud` sulle sessioni, test di isolamento e di scope (§9 punti 3-4) | #44, #45 |
 | Errori nel formato unico su tutto ciò che l'MCP può incontrare (§8) | #46 |
+| Server MCP v0 in sola lettura (`mcp-server/`), 5 tool | #47 |
 
 ## Adesso: pilota
 
@@ -28,8 +29,9 @@ Ordine deciso. Ogni passo è una PR verso `main` con i suoi test; il successivo 
 1. ~~Token personali e `POST /api/mcp/exchange`~~ (#44).
 2. ~~Test di isolamento e di scope~~ (#44).
 3. ~~Errori uniformi sulle route usate dall'MCP~~ (#46).
-4. **Server MCP v0** su un servizio Railway separato: tool di lettura (`list_fiches`, `get_fiche` con costing, `list_suppliers`, `list_products`, `get_price_history`, `get_cost_impact`, `build_order_list`), annotations, limite di richieste per token; SDK e versione del protocollo fissati nel suo README.
-5. **Uso in cucina** per alcune settimane prima di qualsiasi apertura ai clienti.
+4. ~~**Server MCP v0**: 5 tool di lettura, annotations, limite per token, SDK e protocollo fissati~~ (#47, `mcp-server/`).
+5. **Route Express + tool** `get_cost_impact` (impatto di un nuovo prezzo, anche via sotto-ricette) e `build_order_list` (righe di produzione → righe d'acquisto), calcolati con i moduli dell'app; più un elenco prodotti unico (`GET /products`) e lo storico prezzi per solo `product_id`.
+6. **Uso in cucina** per alcune settimane prima di qualsiasi apertura ai clienti.
 
 ## Dopo: MCP v1 (scritture con consenso)
 

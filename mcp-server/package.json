@@ -1,0 +1,17 @@
+{
+  "name": "fiches-recettes-mcp",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Serveur MCP de Fiches Recettes (v0, lecture seule). Spécification MCP v1.3.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  }
+}
