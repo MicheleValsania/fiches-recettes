@@ -15,7 +15,7 @@ Ordine deciso. Ogni passo è una PR verso `main` con i suoi test; il successivo 
 | Food cost esposto dall'API con i moduli dell'app (§4.1) | #39 → #41 |
 | Una sola normalizzazione dei nomi (§4.2) | #40 → #41 |
 | Token personali, `POST /api/mcp/exchange`, `aud` sulle sessioni, test di isolamento e di scope (§9 punti 3-4) | #44, #45 |
-| Errori nel formato unico su tutto ciò che l'MCP può incontrare (§8) | #PR_ERR |
+| Errori nel formato unico su tutto ciò che l'MCP può incontrare (§8) | #46 |
 
 ## Adesso: pilota
 
@@ -27,7 +27,7 @@ Ordine deciso. Ogni passo è una PR verso `main` con i suoi test; il successivo 
 
 1. ~~Token personali e `POST /api/mcp/exchange`~~ (#44).
 2. ~~Test di isolamento e di scope~~ (#44).
-3. ~~Errori uniformi sulle route usate dall'MCP~~ (#PR_ERR).
+3. ~~Errori uniformi sulle route usate dall'MCP~~ (#46).
 4. **Server MCP v0** su un servizio Railway separato: tool di lettura (`list_fiches`, `get_fiche` con costing, `list_suppliers`, `list_products`, `get_price_history`, `get_cost_impact`, `build_order_list`), annotations, limite di richieste per token; SDK e versione del protocollo fissati nel suo README.
 5. **Uso in cucina** per alcune settimane prima di qualsiasi apertura ai clienti.
 
