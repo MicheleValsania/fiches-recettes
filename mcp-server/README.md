@@ -1,4 +1,4 @@
-# Serveur MCP de Fiches Recettes — v0 (lecture seule)
+# Serveur MCP de Fiches Recettes — v0 (lecture seule, 0.2.0)
 
 Référence : *Spécification MCP v1.3* (§1–3, §6.1, §8, §9). Usage interne en cuisine avant toute ouverture aux clients.
 
@@ -29,13 +29,15 @@ Toute mise à jour du SDK ou du protocole : PR dédiée, avec le test d'intégra
 | `list_fiches` | `query?`, `category?`, `archived?` (`exclude` par défaut), `limit?` | id, titre, catégorie, mise à jour, archivée |
 | `get_fiche` | `fiche_id` | fiche + contrat de food cost (§7) |
 | `list_suppliers` | `query?`, `limit?` | id, nom |
-| `list_products` | `supplier_id?`, `query?`, `limit?` | id, nom, fournisseur, code, prix HT, unité, prix d'origine |
-| `get_price_history` | `supplier_id`, `product_id` | variations (date, prix avant/après, %, source) |
+| `list_products` | `supplier_id?`, `query?`, `limit?` | id, nom, fournisseur, code, prix HT, unité, prix d'origine (`GET /api/products`, un seul appel) |
+| `get_price_history` | `product_id` | variations (date, prix avant/après, %, source) ; produit inconnu → `not_found` |
+| `get_cost_impact` | `product_id`, `new_unit_price`, `unit?` | fiches touchées (directement ou par sous-recette), coût/portion et food cost % avant → après, écart (`POST /api/costing/impact`) |
+| `build_order_list` | `lines: [{ fiche_id, portions }]`, `expand_sub_recipes?` | quantités à acheter par produit (`qty_net`, `qty_gross`), `preparations[]`, `unresolved[]` avec raison (`POST /api/orders/build-list`) |
 
 Toutes : `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`.
 Erreur d'outil : `isError: true` et le format unique `{ ok: false, code, message, retryable }`.
 
-Écart assumé avec la spécification : `get_price_history` demande aussi `supplier_id` (route Express existante). `get_cost_impact` et `build_order_list` arrivent avec leurs routes Express (PR suivante).
+Les 7 outils de la v0 (§6.1) sont présents. Les deux calculs sont faits par Express avec les modules de l'application (`src/utils/ficheCostReport.ts`, `src/utils/orderList.ts`) : ce serveur ne calcule rien. Raisons de `unresolved` : `fiche_not_found`, `no_portions`, `not_linked`, `no_qty`, `ambiguous_qty`, `unit_mismatch`, `product_without_unit`, `sub_recipe_not_found`, `sub_recipe_no_yield`, `sub_recipe_cycle`, `sub_recipe_depth`.
 
 ## Variables (service Railway `fiches-mcp`)
 

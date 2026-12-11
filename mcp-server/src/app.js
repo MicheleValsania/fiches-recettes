@@ -17,7 +17,7 @@ import { registerReadTools } from "./tools.js";
 //   métadonnées de ressource) ; l'échange contre la credential interne reste le même.
 
 const MAX_BODY_BYTES = 1_000_000;
-export const SERVER_INFO = { name: "fiches-recettes", version: "0.1.0" };
+export const SERVER_INFO = { name: "fiches-recettes", version: "0.2.0" };
 
 function sendJson(res, status, payload, headers = {}) {
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers });

@@ -15,7 +15,13 @@ export type CatalogProduct = {
   supplierCode?: string | null;
 };
 
-export type PriceMatch = { unitPrice: number | null; unit: string | null; supplierCode: string | null };
+export type PriceMatch = {
+  unitPrice: number | null;
+  unit: string | null;
+  supplierCode: string | null;
+  /** Produit du catalogue trouvé (absent pour le prix d'une sous-recette). */
+  productId?: string;
+};
 export type PriceIndex = {
   byProductId: Record<string, PriceMatch>;
   bySupplierKey: Record<string, PriceMatch>;
@@ -33,6 +39,7 @@ export function buildPriceIndex(
         unitPrice: p.unitPrice == null ? null : Number(p.unitPrice),
         unit: p.unit ?? null,
         supplierCode: p.supplierCode ?? null,
+        productId: p.id,
       };
       byProductId[p.id] = info;
       bySupplierKey[`${supplierId}::${normalizeName(p.name)}`] = info;

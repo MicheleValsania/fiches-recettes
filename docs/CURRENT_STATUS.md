@@ -1,6 +1,6 @@
 # Stato attuale di Fiches Recettes
 
-Ultimo aggiornamento: 11 dicembre 2026 · Branch: `main` (fino alla PR #47)
+Ultimo aggiornamento: 11 dicembre 2026 · Branch: `main` (fino alla PR #PR_PLAN)
 
 Fotografia di ciò che è in produzione oggi. Si aggiorna **con ogni PR** che cambia una funzione, un limite o un requisito. Come si opera: [`01_OPERATIONS_RUNBOOK.md`](01_OPERATIONS_RUNBOOK.md). Endpoint: [`API.md`](API.md).
 
@@ -11,7 +11,7 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 - Frontend: <https://fiches.chefside.fr> (Netlify)
 - API e PostgreSQL: Railway, EU West
 - E-mail: Resend (`mail.chefside.fr`)
-- Server MCP v0 (`mcp-server/`, sola lettura): pronto nel repository, servizio Railway `fiches-mcp` da creare per l'uso in cucina (runbook § 2)
+- Server MCP v0 (`mcp-server/`, sola lettura, 7 tool): servizio Railway `fiches-mcp`, collegato a claude.ai per l'uso in cucina (runbook § 2)
 
 ## Funzioni
 
@@ -20,6 +20,7 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 - Sotto-ricette (`subFicheId`, resa `batchYieldQty/Unit`, cicli e profondità > 5 segnalati), rese per ingrediente (`yieldPct`), righe « non chiffré » (`notCosted`).
 - Food cost per riga, totale e porzione, con il motivo di ogni riga senza costo; prezzo di vendita TTC, IVA, food cost %, margine, coefficiente.
 - Lo stesso calcolo è esposto dall'API (`GET /api/fiches/:id/costing`, `POST /api/costing/preview`), con test di parità con l'anteprima.
+- Impatto di un nuovo prezzo sulle fiche (anche via sotto-ricetta) e lista d'acquisto da un piano di produzione: calcolati dall'API (`POST /api/costing/impact`, `POST /api/orders/build-list`), oggi usati dal server MCP.
 - Libreria con ricerca, ordinamento, archivio e ripristino (le archiviate restano leggibili come sotto-ricette).
 - Anteprima A4, stampa, PDF a scala fissa (anche dal telefono), export ZIP, import/export JSON v1.1 (l'import crea sempre una copia nel tenant corrente).
 - Bozza locale per account, salvataggio automatico al cambio di schermata.
@@ -88,4 +89,4 @@ Unitari (calcolo costi, quantità, CSV, nomi, libreria, registro), server, integ
 
 ## Prossimo
 
-Roadmap in [`03_ROADMAP.md`](03_ROADMAP.md): MCP secondo la Specifica v1.3, prossimo passo: route Express per `get_cost_impact` e `build_order_list`, poi uso del server MCP v0 in cucina.
+Roadmap in [`03_ROADMAP.md`](03_ROADMAP.md): MCP secondo la Specifica v1.3, adesso: uso del server MCP v0 in cucina; in parallelo il debito di sicurezza (sessioni e token al cambio/recupero password).

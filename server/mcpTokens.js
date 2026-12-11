@@ -55,6 +55,10 @@ const MCP_READ_ROUTES = [
   ["GET", /^\/suppliers$/],
   ["GET", /^\/suppliers\/[^/]+\/products$/],
   ["GET", /^\/suppliers\/[^/]+\/products\/[^/]+\/price-history$/],
+  ["GET", /^\/products$/],
+  ["GET", /^\/products\/[^/]+\/price-history$/],
+  ["POST", /^\/costing\/impact$/], // calcul sans écriture
+  ["POST", /^\/orders\/build-list$/], // calcul sans écriture
   ["GET", /^\/price-changes$/],
   ["GET", /^\/categories$/],
   ["GET", /^\/sites$/],

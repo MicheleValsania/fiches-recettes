@@ -17,6 +17,10 @@ test("an MCP credential reads only the listed resources", () => {
     ["GET", "/price-changes"],
     ["GET", "/categories"],
     ["GET", "/sites"],
+    ["GET", "/products"],
+    ["GET", "/products/p1/price-history"],
+    ["POST", "/costing/impact"],
+    ["POST", "/orders/build-list"],
   ]) {
     assert.equal(mcpAccessError(method, path, read), null, `${method} ${path}`);
   }
