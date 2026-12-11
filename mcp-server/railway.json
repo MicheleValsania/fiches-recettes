@@ -1,0 +1,11 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "buildCommand": "npm ci --prefix mcp-server",
+    "watchPatterns": ["mcp-server/**", "src/utils/nameMatch.ts"]
+  },
+  "deploy": {
+    "startCommand": "node mcp-server/src/index.js",
+    "healthcheckPath": "/health"
+  }
+}

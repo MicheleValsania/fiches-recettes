@@ -13,6 +13,7 @@ Come si fa girare, si configura, si salva e si ripara Fiches Recettes. Lo stato 
 | Database | Railway PostgreSQL (EU West) | schema creato/aggiornato all'avvio dell'API |
 | E-mail | Resend, dominio `mail.chefside.fr` (Irlanda) | [`EMAIL.md`](EMAIL.md) |
 | CookOps | servizio separato | token `FICHES_SERVICE_TOKEN` condiviso |
+| Server MCP (v0, uso interno) | Railway, servizio `fiches-mcp` (EU West), stesso repository | [`mcp-server/README.md`](../mcp-server/README.md); `MCP_SERVER_SECRET` condiviso con l'API |
 
 L'API importa direttamente i moduli TypeScript dell'app (`src/utils/*.ts`, calcolo dei costi e normalizzazione dei nomi): con Node < 22.18 l'avvio fallisce con `ERR_UNKNOWN_FILE_EXTENSION`.
 
@@ -50,6 +51,19 @@ Lo schema non ha migrazioni versionate: ogni modulo crea le sue tabelle con `CRE
 In caso di fuga, i passi 2-4 si fanno di seguito. Il secret non dà accesso ai dati da solo (serve anche un token personale `frm_`), ma permette di provarne. I token personali non cambiano. Per invalidare anche le credenziali interne già emesse (5 min) basta attendere 5 minuti; cambiare `AUTH_TOKEN_SECRET` chiude invece tutte le sessioni dell'app.
 
 L'API **rifiuta di partire** se manca un segreto obbligatorio o se la configurazione e-mail è incompleta, con un messaggio che nomina la variabile. Modelli: `.env.example` (locale), `.env.railway.example` (comandi dal PC verso Railway).
+
+### Servizio `fiches-mcp` (server MCP v0)
+
+Da creare solo quando si vuole usarlo in cucina. Finché non esiste, l'API resta senza `MCP_SERVER_SECRET` e l'exchange è spento.
+
+1. Generare il secret: `openssl rand -base64 48` (o un generatore di password, ≥ 32 caratteri).
+2. Servizio **API**: aggiungere `MCP_SERVER_SECRET`; deploy.
+3. Railway → *New service* → *GitHub repo* `fiches-recettes`, regione EU West. *Root directory*: vuota (radice del repository: il server importa `src/utils/nameMatch.ts`).
+4. *Settings*: config file `mcp-server/railway.json` se proposto; altrimenti a mano: build `npm ci --prefix mcp-server`, start `node mcp-server/src/index.js`, healthcheck `/health`, watch paths `mcp-server/**` e `src/utils/nameMatch.ts`.
+5. *Variables*: `FICHES_API_URL` = URL dell'API con `/api`, `MCP_SERVER_SECRET` = stesso valore del passo 2. *Networking* → *Generate domain*, poi `MCP_ALLOWED_HOSTS` = quel dominio.
+6. Verifica: `GET https://<dominio>/health` → `{ "ok": true }`; poi nel client IA (es. Claude, connettore personalizzato) l'URL `https://<dominio>/mcp` con l'header `Authorization: Bearer frm_…` di un token creato in Paramètres.
+
+Rotazione del secret: § 2 (stesso valore sui due servizi; `MCP_SERVER_SECRET_PREVIOUS` solo sull'API).
 
 ## 3. Dopo ogni deploy
 
@@ -106,6 +120,7 @@ Su Windows `npm run dev:full` avvia anche Docker Desktop e il container. Per ved
 | `npm run test:server` | moduli server senza base | |
 | `npm run test:unit` | calcolo costi, quantità, CSV, nomi, libreria, registro | |
 | `npm run test:integration` | API reale su una base temporanea (isolamento, prezzi, membri, e-mail, registro, costing…) | `TEST_DATABASE_URL` verso un Postgres **locale** |
+| `npm run test:mcp` | server MCP: client MCP ufficiale → `mcp-server` → API reale (dipendenze: `npm ci --prefix mcp-server`) | `TEST_DATABASE_URL` locale |
 | `npm run test:e2e` | Playwright nel browser, anche telefono e parità costing | `E2E_DATABASE_URL` locale |
 | `npm run build` | TypeScript + Vite + guida in Markdown | |
 

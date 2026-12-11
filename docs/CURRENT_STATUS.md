@@ -1,6 +1,6 @@
 # Stato attuale di Fiches Recettes
 
-Ultimo aggiornamento: 11 dicembre 2026 · Branch: `main` (fino alla PR #46)
+Ultimo aggiornamento: 11 dicembre 2026 · Branch: `main` (fino alla PR #PR_MCPV0)
 
 Fotografia di ciò che è in produzione oggi. Si aggiorna **con ogni PR** che cambia una funzione, un limite o un requisito. Come si opera: [`01_OPERATIONS_RUNBOOK.md`](01_OPERATIONS_RUNBOOK.md). Endpoint: [`API.md`](API.md).
 
@@ -11,6 +11,7 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 - Frontend: <https://fiches.chefside.fr> (Netlify)
 - API e PostgreSQL: Railway, EU West
 - E-mail: Resend (`mail.chefside.fr`)
+- Server MCP v0 (`mcp-server/`, sola lettura): pronto nel repository, servizio Railway `fiches-mcp` da creare per l'uso in cucina (runbook § 2)
 
 ## Funzioni
 
@@ -83,8 +84,8 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 
 ## Test
 
-Unitari (calcolo costi, quantità, CSV, nomi, libreria, registro), server, integrazione su base temporanea (isolamento, prezzi, CookOps, membri, inviti, e-mail, registro, costing, token MCP e scope, fusioni, archivio, resilienza…) ed end-to-end nel browser (21 scenari, anche telefono, parità costing e connessione IA). Tutto in CI a ogni push. Dettaglio: runbook § 7.
+Unitari (calcolo costi, quantità, CSV, nomi, libreria, registro), server, integrazione su base temporanea (isolamento, prezzi, CookOps, membri, inviti, e-mail, registro, costing, token MCP e scope, fusioni, archivio, resilienza…) server MCP (client MCP ufficiale → server MCP → API reale) ed end-to-end nel browser (21 scenari, anche telefono, parità costing e connessione IA). Tutto in CI a ogni push. Dettaglio: runbook § 7.
 
 ## Prossimo
 
-Roadmap in [`03_ROADMAP.md`](03_ROADMAP.md): MCP secondo la Specifica v1.3, prossimo passo: server MCP v0 in sola lettura, su un servizio Railway separato.
+Roadmap in [`03_ROADMAP.md`](03_ROADMAP.md): MCP secondo la Specifica v1.3, prossimo passo: route Express per `get_cost_impact` e `build_order_list`, poi uso del server MCP v0 in cucina.
