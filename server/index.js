@@ -3,7 +3,7 @@ import cors from "cors";
 import pg from "pg";
 import crypto from "node:crypto";
 import { createAuth, createLoginAttemptTracker, safeEqual } from "./auth.js";
-import { asyncRoute } from "./http.js";
+import { asyncRoute, isTransientDatabaseError, sendError } from "./http.js";
 import { isBodyParserError, safeErrorSummary } from "./logSafety.js";
 import { hashPassword, verifyPassword } from "./passwords.js";
 import { createSessionValidator } from "./sessionAccess.js";
@@ -343,7 +343,7 @@ app.use("/api", asyncRoute(async (req, res, next) => {
     if (authContext.via === "mcp") {
       const denied = mcpAccessError(req.method, req.path, authContext.scopes);
       if (denied) {
-        res.status(denied.status).json({ ok: false, code: denied.code, message: denied.message, retryable: false });
+        sendError(res, denied.status, denied.code, denied.message);
         return;
       }
     }
@@ -355,7 +355,7 @@ app.use("/api", asyncRoute(async (req, res, next) => {
       !req.path.startsWith("/account/mcp-tokens") &&
       req.path !== "/costing/preview" // calcul sans écriture
     ) {
-      res.status(403).json({ ok: false, error: "read_only" });
+      sendError(res, 403, "read_only", "This account is read-only.");
       return;
     }
     req.auth = authContext;
@@ -363,7 +363,7 @@ app.use("/api", asyncRoute(async (req, res, next) => {
     return;
   }
   res.set("Cache-Control", "no-store");
-  res.status(401).json({ ok: false, error: "unauthorized" });
+  sendError(res, 401, "unauthorized", "Authentication required.");
 }));
 
 function tenantId(req) {
@@ -657,7 +657,13 @@ route("get", "/api/health", async (_req, res) => {
 // lisibles par leur id (une sous-recette archivée garde son coût).
 // ?archived=only → seulement les archives ; ?archived=include → tout.
 route("get", "/api/fiches", async (req, res) => {
-  const mode = req.query.archived === "only" ? "only" : req.query.archived === "include" ? "include" : "exclude";
+  const archived = req.query.archived ?? "exclude";
+  if (!["exclude", "only", "include"].includes(archived)) {
+    return sendError(res, 400, "validation_error", "archived must be one of: exclude, only, include.", {
+      details: { field: "archived" },
+    });
+  }
+  const mode = archived;
   const { rows } = await pool.query(
     `SELECT id, title, data->>'category' AS category,
             created_at AS "createdAt", updated_at AS "updatedAt", archived_at AS "archivedAt"
@@ -711,7 +717,7 @@ route("get", "/api/fiches/:id", async (req, res) => {
     "SELECT data FROM fiches WHERE id = $1 AND tenant_id = $2",
     [req.params.id, tenantId(req)]
   );
-  if (!rows[0]) return res.status(404).json({ error: "Not found" });
+  if (!rows[0]) return sendError(res, 404, "not_found", "Fiche not found.");
   res.json(rows[0].data);
 });
 
@@ -1527,6 +1533,11 @@ route("delete", "/api/suppliers/:id/products/:productId", async (req, res) => {
   res.json({ ok: true });
 });
 
+// Route /api inconnue : JSON au format unique (et non la page HTML d'Express).
+app.use("/api", (_req, res) => {
+  sendError(res, 404, "not_found", "Unknown API route.");
+});
+
 app.use((error, _req, res, next) => {
   if (res.headersSent) {
     next(error);
@@ -1534,12 +1545,18 @@ app.use((error, _req, res, next) => {
   }
   // Corps illisible (JSON invalide, trop gros) : erreur du client, jamais journalisée avec son contenu.
   if (isBodyParserError(error)) {
-    const status = Number.isInteger(error.status) && error.status >= 400 && error.status < 500 ? error.status : 400;
-    res.status(status).json({ ok: false, error: status === 413 ? "payload_too_large" : "invalid_body" });
+    const tooLarge = error.status === 413;
+    sendError(res, tooLarge ? 413 : 400, "validation_error", tooLarge ? "Request body too large." : "Request body is not valid JSON.", {
+      details: { reason: tooLarge ? "payload_too_large" : "invalid_body" },
+    });
     return;
   }
   console.error("unhandled API error", safeErrorSummary(error));
-  res.status(500).json({ ok: false, error: "internal_error" });
+  if (isTransientDatabaseError(error)) {
+    sendError(res, 503, "upstream_unavailable", "The database is temporarily unavailable.", { retryable: true, retryAfterSeconds: 5 });
+    return;
+  }
+  sendError(res, 500, "internal_error", "Unexpected server error.");
 });
 
 // Registre : lignes de plus de AUDIT_RETENTION_DAYS jours supprimées au démarrage puis chaque jour.

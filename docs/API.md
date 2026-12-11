@@ -141,5 +141,24 @@ Calcolato con gli stessi moduli dell'anteprima (`src/utils/ficheCostReport.ts`).
 
 ## Errori
 
-- Route nuove (costing, token MCP, exchange, rifiuti della credenziale MCP): `{ ok: false, code, message, retryable }`, con `not_found` anche per una risorsa di un altro tenant.
-- Route più vecchie: `{ ok: false, error }` o `{ error }`. Da uniformare prima dell'MCP (Specifica v1.3 §8).
+Forma unica (Specifica MCP v1.3, §8), prodotta da `sendError` in `server/http.js`:
+
+```json
+{ "ok": false, "code": "not_found", "message": "Fiche not found.", "retryable": false, "details": {}, "hint": "", "retry_after": 5 }
+```
+
+`details`, `hint` e `retry_after` (con header `Retry-After`) solo se presenti. `code` è stabile; `message` è per una persona o un'IA.
+
+**Dove vale**: tutto ciò che il server MCP può incontrare.
+- Controllo d'accesso: 401 `unauthorized`, 403 `read_only`, `forbidden`, `scope_missing`.
+- Tutte le route leggibili con la credenziale MCP (elenco sopra) e `/mcp/exchange`, `/account/mcp-tokens`.
+- Route `/api` inesistente: 404 `not_found` (JSON, non la pagina di Express).
+- Corpo illeggibile: 400 `validation_error` (`details.reason = invalid_body`) o 413 (`payload_too_large`), mai registrato nei log.
+- Errore imprevisto: 500 `internal_error`; base dati momentaneamente irraggiungibile: 503 `upstream_unavailable`, `retryable: true`, `Retry-After: 5`.
+
+Regole:
+- Risorsa di un altro tenant: `not_found`, mai `forbidden`.
+- Le **liste** di un fornitore o di un prodotto sconosciuti (`/suppliers/:id/products`, `…/price-history`) rispondono `[]`, come per un altro tenant: nessuna esistenza rivelata, e l'app (indice prezzi delle fiche con fornitori eliminati) continua a funzionare.
+- `GET /fiches?archived=` accetta solo `exclude` (default), `only`, `include`; altro → 400 `validation_error`.
+
+**Route non ancora uniformi** (scritture dell'app, irraggiungibili dall'MCP): `{ ok: false, error }` o `{ error }`, lette dall'app con `error`. Da convertire quando servono alla v1 (proposte) o insieme al frontend.
