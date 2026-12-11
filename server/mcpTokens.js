@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 
 import { auditFor } from "./audit.js";
 import { MCP_CREDENTIAL_TTL_SECONDS, MCP_SCOPES, PERSONAL_TOKEN_PREFIX, safeEqual } from "./auth.js";
+import { sendError } from "./http.js";
 import { effectiveScopes } from "./sessionAccess.js";
 import { withTransaction } from "./transaction.js";
 
@@ -43,11 +44,6 @@ export async function ensureMcpTokenSchema(client) {
     );
     CREATE INDEX IF NOT EXISTS mcp_tokens_user_idx ON mcp_tokens (tenant_id, user_id);
   `);
-}
-
-/** Erreur au format uniforme de la Spécification (§8). */
-export function mcpError(res, status, code, message, extra = {}) {
-  return res.status(status).json({ ok: false, code, message, retryable: false, ...extra });
 }
 
 // Routes lisibles avec une credential MCP (chemins relatifs à /api).
@@ -107,25 +103,25 @@ export function registerMcpExchangeRoute({ route, getPool, auth, serverSecrets, 
 
   route("post", "/api/mcp/exchange", async (req, res) => {
     res.set("Cache-Control", "no-store");
-    if (secrets.length === 0 || !auth.authRequired) return mcpError(res, 404, "not_found", "MCP access is not enabled.");
+    if (secrets.length === 0 || !auth.authRequired) return sendError(res, 404, "not_found", "MCP access is not enabled.");
 
     // Le secret du serveur MCP est la seule porte : ses échecs bloquent l'adresse IP.
     // Un jeton personnel inconnu ne bloque rien (256 bits, et tous les appels viennent du serveur MCP).
     const ipKey = `mcp-exchange:${req.ip || req.socket.remoteAddress || "unknown"}`;
     const block = attempts.isBlocked(ipKey);
     if (block.blocked) {
-      res.set("Retry-After", String(block.retryAfterSeconds));
-      return res
-        .status(429)
-        .json({ ok: false, code: "rate_limited", message: "Too many attempts.", retryable: true, retry_after: block.retryAfterSeconds });
+      return sendError(res, 429, "rate_limited", "Too many attempts.", {
+        retryable: true,
+        retryAfterSeconds: block.retryAfterSeconds,
+      });
     }
     if (!secretMatches(req.get("x-mcp-server-secret") || "")) {
       attempts.recordFailure(ipKey);
-      return mcpError(res, 401, "unauthorized", "Invalid MCP server credential.");
+      return sendError(res, 401, "unauthorized", "Invalid MCP server credential.");
     }
 
     const token = String(req.body?.token || "").trim();
-    if (!token.startsWith(PERSONAL_TOKEN_PREFIX)) return mcpError(res, 401, "unauthorized", "Invalid personal token.");
+    if (!token.startsWith(PERSONAL_TOKEN_PREFIX)) return sendError(res, 401, "unauthorized", "Invalid personal token.");
 
     const { rows } = await getPool().query(
       `SELECT token.id, token.tenant_id, token.user_id, token.scopes, token.expires_at, token.revoked_at,
@@ -138,10 +134,10 @@ export function registerMcpExchangeRoute({ route, getPool, auth, serverSecrets, 
       [hashToken(token)]
     );
     const row = rows[0];
-    if (!row || !row.is_active || !row.role) return mcpError(res, 401, "unauthorized", "Invalid personal token.");
+    if (!row || !row.is_active || !row.role) return sendError(res, 401, "unauthorized", "Invalid personal token.");
     const status = tokenStatus(row);
-    if (status === "revoked") return mcpError(res, 401, "token_revoked", "This token has been revoked.");
-    if (status === "expired") return mcpError(res, 401, "token_expired", "This token has expired.");
+    if (status === "revoked") return sendError(res, 401, "token_revoked", "This token has been revoked.");
+    if (status === "expired") return sendError(res, 401, "token_expired", "This token has expired.");
 
     const scopes = effectiveScopes(row.scopes, row.role);
     await getPool().query("UPDATE mcp_tokens SET last_used_at = now() WHERE id = $1", [row.id]);
@@ -168,7 +164,7 @@ export function registerMcpExchangeRoute({ route, getPool, auth, serverSecrets, 
 export function registerMcpTokenRoutes({ route, pool, tenantId }) {
   const personalOnly = (req, res) => {
     if (req.auth?.userId && req.auth.via !== "mcp") return true;
-    mcpError(res, 403, "forbidden", "A personal account session is required.");
+    sendError(res, 403, "forbidden", "A personal account session is required.");
     return false;
   };
 
@@ -209,20 +205,20 @@ export function registerMcpTokenRoutes({ route, pool, tenantId }) {
     if (!personalOnly(req, res)) return;
     const name = String(req.body?.name ?? "").trim();
     if (name.length < 1 || name.length > MAX_NAME_LENGTH) {
-      return mcpError(res, 400, "validation_error", "Name must be 1 to 80 characters.", { details: { field: "name" } });
+      return sendError(res, 400, "validation_error", "Name must be 1 to 80 characters.", { details: { field: "name" } });
     }
     const requested = Array.isArray(req.body?.scopes) ? [...new Set(req.body.scopes.map(String))] : ["read"];
     if (!requested.includes("read") || requested.some((scope) => !MCP_SCOPES.includes(scope))) {
-      return mcpError(res, 400, "validation_error", "Scopes must be [\"read\"] or [\"read\", \"propose\"].", {
+      return sendError(res, 400, "validation_error", "Scopes must be [\"read\"] or [\"read\", \"propose\"].", {
         details: { field: "scopes" },
       });
     }
     if (requested.includes("propose") && req.auth.role === "viewer") {
-      return mcpError(res, 403, "read_only", "A read-only member cannot grant the propose scope.");
+      return sendError(res, 403, "read_only", "A read-only member cannot grant the propose scope.");
     }
     const days = req.body?.expiresInDays === undefined ? DEFAULT_TOKEN_DAYS : Number(req.body.expiresInDays);
     if (!ALLOWED_TOKEN_DAYS.includes(days)) {
-      return mcpError(res, 400, "validation_error", `expiresInDays must be one of ${ALLOWED_TOKEN_DAYS.join(", ")}.`, {
+      return sendError(res, 400, "validation_error", `expiresInDays must be one of ${ALLOWED_TOKEN_DAYS.join(", ")}.`, {
         details: { field: "expiresInDays" },
       });
     }
@@ -253,7 +249,7 @@ export function registerMcpTokenRoutes({ route, pool, tenantId }) {
       return true;
     });
     if (!created) {
-      return mcpError(res, 409, "conflict", `At most ${MAX_ACTIVE_TOKENS_PER_USER} active tokens per person: revoke one first.`, {
+      return sendError(res, 409, "conflict", `At most ${MAX_ACTIVE_TOKENS_PER_USER} active tokens per person: revoke one first.`, {
         details: { reason: "too_many_tokens" },
       });
     }
@@ -277,7 +273,7 @@ export function registerMcpTokenRoutes({ route, pool, tenantId }) {
       }
       return rows[0];
     });
-    if (!revoked) return mcpError(res, 404, "not_found", "Token not found.");
+    if (!revoked) return sendError(res, 404, "not_found", "Token not found.");
     res.json({ ok: true });
   });
 }

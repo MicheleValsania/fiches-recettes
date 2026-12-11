@@ -277,7 +277,13 @@ test("an unreadable body is refused with 400 and never written to the logs", opt
     body: `{"token":"frm_${secretPart}"`,
   });
   assert.equal(response.status, 400);
-  assert.deepEqual(await response.json(), { ok: false, error: "invalid_body" });
+  assert.deepEqual(await response.json(), {
+    ok: false,
+    code: "validation_error",
+    message: "Request body is not valid JSON.",
+    retryable: false,
+    details: { reason: "invalid_body" },
+  });
   const login = await fetch(`${baseUrl}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

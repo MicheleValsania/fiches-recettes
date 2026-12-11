@@ -10,6 +10,7 @@
 
 import { costFiche } from "../src/utils/ficheCostReport.ts";
 import { DEFAULT_VAT_RATE_PCT } from "../src/utils/costing.ts";
+import { sendError } from "./http.js";
 
 const CURRENCY = "EUR";
 const MAX_PREVIEW_INGREDIENTS = 500;
@@ -114,7 +115,7 @@ export function registerCostingRoutes({ route, pool, tenantId }) {
   route("get", "/api/fiches/:id/costing", async (req, res) => {
     const loaders = databaseLoaders(pool, tenantId(req));
     const fiche = await loaders.loadFiche(req.params.id);
-    if (!fiche) return res.status(404).json({ ok: false, code: "not_found", message: "Fiche not found", retryable: false });
+    if (!fiche) return sendError(res, 404, "not_found", "Fiche not found.");
     res.json(costingContract(fiche, await costFiche(fiche, loaders)));
   });
 
@@ -122,12 +123,12 @@ export function registerCostingRoutes({ route, pool, tenantId }) {
   route("post", "/api/costing/preview", async (req, res) => {
     const fiche = validDraft(req.body);
     if (!fiche) {
-      return res.status(400).json({
-        ok: false,
-        code: "validation_error",
-        message: `Body must be a fiche with an ingredients array (at most ${MAX_PREVIEW_INGREDIENTS} lines).`,
-        retryable: false,
-      });
+      return sendError(
+        res,
+        400,
+        "validation_error",
+        `Body must be a fiche with an ingredients array (at most ${MAX_PREVIEW_INGREDIENTS} lines).`
+      );
     }
     res.json(costingContract(fiche, await costFiche(fiche, databaseLoaders(pool, tenantId(req)))));
   });
