@@ -150,6 +150,8 @@ test("application sessions never carry MCP fields and unknown audiences are refu
   assert.equal(auth.readSessionToken(forge({ aud: "fiches-app" })).userId, "u");
   assert.equal(auth.readSessionToken(forge({ aud: "cookops" })), null);
   assert.equal(auth.readSessionToken(forge({ aud: "fiches-app", via: "mcp", tkn: "k", scp: ["read"] })), null);
+  assert.equal(auth.readSessionToken(forge({ scp: ["read"] })), null);
+  assert.equal(auth.readSessionToken(forge({ tkn: "k" })), null);
   assert.equal(auth.readSessionToken(forge({ aud: "fiches-api", tkn: "k", scp: ["read"] })), null);
   assert.equal(auth.readSessionToken(forge({ aud: "fiches-api", via: "mcp", scp: ["read"] })), null);
   assert.equal(auth.readSessionToken(forge({ aud: "fiches-api", via: "mcp", tkn: "k", scp: ["admin", "read"] })), null);

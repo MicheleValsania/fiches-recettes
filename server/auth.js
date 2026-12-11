@@ -106,8 +106,10 @@ export function createAuth({
         expiresAt: parsed.exp,
       };
       if (parsed.aud === undefined || parsed.aud === APP_AUDIENCE) {
-        // Une session de l'application ne porte jamais les champs MCP.
-        return parsed.via === undefined && parsed.tkn === undefined ? session : null;
+        // Session de l'application (sans `aud` : émise avant cette version, valable au plus
+        // AUTH_TOKEN_TTL_SECONDS). Elle ne porte jamais les champs MCP : un jeton qui en porte
+        // sans l'audience MCP est refusé, il ne peut pas passer pour une session ordinaire.
+        return parsed.via === undefined && parsed.tkn === undefined && parsed.scp === undefined ? session : null;
       }
       if (parsed.aud !== MCP_AUDIENCE || parsed.via !== "mcp") return null;
       if (!session.userId || typeof parsed.tkn !== "string" || !parsed.tkn) return null;

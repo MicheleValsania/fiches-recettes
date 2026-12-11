@@ -32,12 +32,18 @@ Ordine deciso. Ogni passo è una PR verso `main` con i suoi test; il successivo 
 
 ## Dopo: MCP v1 (scritture con consenso)
 
+- Sezione personale **« Connexions IA »** accessibile a ogni membro (oggi il pannello è in Paramètres, aperto solo a owner e admin; l'API accetta già i token di editor e viewer).
+
 - Tabella `proposals`, pannello « Proposte in attesa », codice monouso mostrato solo in Fiches, `confirm_proposal`; ogni scrittura confermata nel registro con canale `mcp`.
 - Tool di proposta (prezzi, prodotti, collegamenti, import di fiche), poi OAuth 2.1 per l'onboarding senza segreti.
 
+## Debito di sicurezza (prima di aprire l'MCP ai clienti)
+
+- **Recupero o cambio password**: oggi non chiude le sessioni aperte (valide fino a 8 h) né revoca i token personali MCP. Da trattare insieme: `password_changed_at` controllata a ogni richiesta e, al recupero password, revoca dei token `frm_` (o almeno avviso con elenco dei token attivi).
+- Sessioni senza `aud` (emesse prima della #44): accettate finché valide; togliere la compatibilità in una PR successiva.
+
 ## Fondamenta tecniche (quando servono)
 
-- Revoca delle sessioni dopo un cambio o recupero password (`password_changed_at` controllata a ogni richiesta).
 - Migrazioni versionate al posto di `IF NOT EXISTS` all'avvio.
 - Rate limiting su store condiviso prima di più istanze dell'API.
 - Riduzione del bundle iniziale (caricamento a richiesta delle sezioni secondarie).
