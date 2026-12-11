@@ -59,3 +59,12 @@ test("audit lines read as sentences", () => {
   // Code inconnu (serveur plus récent que l'interface) : affiché tel quel.
   assert.equal(describeAuditEntry(entry("autre.chose"), fr), "autre.chose");
 });
+
+test("AI connection lines name the access granted", () => {
+  const created = entry("mcp_token.created", { targetLabel: "Claude cuisine", details: { scopes: ["read", "propose"] } });
+  assert.equal(describeAuditEntry(created, auditCopies.fr), "Connexion IA créée : Claude cuisine (lecture + propositions)");
+  assert.equal(
+    describeAuditEntry({ ...created, details: { scopes: ["read"] } }, auditCopies.it),
+    "Connessione IA creata: Claude cuisine (lettura)"
+  );
+});

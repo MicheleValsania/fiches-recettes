@@ -1,6 +1,6 @@
 ﻿# Roadmap
 
-Ultimo aggiornamento: 10 dicembre 2026
+Ultimo aggiornamento: 11 dicembre 2026
 
 Ordine deciso. Ogni passo è una PR verso `main` con i suoi test; il successivo parte con il precedente unito e la CI verde. Riferimento per l'MCP: *Specifica MCP v1.3* (Claude Docs, fuori dal repository), sezioni 9 e 10.
 
@@ -14,6 +14,7 @@ Ordine deciso. Ogni passo è una PR verso `main` con i suoi test; il successivo 
 | Registro delle operazioni (Specifica §4.3) | #38 |
 | Food cost esposto dall'API con i moduli dell'app (§4.1) | #39 → #41 |
 | Una sola normalizzazione dei nomi (§4.2) | #40 → #41 |
+| Token personali, `POST /api/mcp/exchange`, `aud` sulle sessioni, test di isolamento e di scope (§9 punti 3-4) | #44 |
 
 ## Adesso: pilota
 
@@ -23,8 +24,8 @@ Ordine deciso. Ogni passo è una PR verso `main` con i suoi test; il successivo 
 
 ## Poi: MCP v0 (uso interno, sola lettura)
 
-1. **Token personali** in Paramètres (creazione, elenco, revoca, scope `read` / `propose`, scadenza) e `POST /api/mcp/exchange`; sessioni con `aud`; Express rifiuta i token `frm_` e le `aud` estranee.
-2. **Test di isolamento e di scope** prima di qualsiasi tool.
+1. ~~Token personali e `POST /api/mcp/exchange`~~ (#44).
+2. ~~Test di isolamento e di scope~~ (#44).
 3. **Errori uniformi** `{ ok: false, code, message, retryable }` sulle route usate dall'MCP.
 4. **Server MCP v0** su un servizio Railway separato: tool di lettura (`list_fiches`, `get_fiche` con costing, `list_suppliers`, `list_products`, `get_price_history`, `get_cost_impact`, `build_order_list`), annotations, limite di richieste per token; SDK e versione del protocollo fissati nel suo README.
 5. **Uso in cucina** per alcune settimane prima di qualsiasi apertura ai clienti.

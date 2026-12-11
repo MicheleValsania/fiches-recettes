@@ -1,6 +1,6 @@
 # API Express – riferimento
 
-Ultimo aggiornamento: 10 dicembre 2026 · Fonte: le route in `server/*.js`.
+Ultimo aggiornamento: 11 dicembre 2026 · Fonte: le route in `server/*.js`.
 
 Base: `https://fiches-recettes-backend-production.up.railway.app/api` in produzione, `http://localhost:3001/api` in locale.
 
@@ -10,12 +10,25 @@ Base: `https://fiches-recettes-backend-production.up.railway.app/api` in produzi
 |---|---|---|
 | Sessione personale | `Authorization: Bearer <token>` | `POST /auth/login`, `/auth/register`, `/invites/:token/accept` |
 | Servizio CookOps | `X-Service-Token: <FICHES_SERVICE_TOKEN>` | variabile Railway, condivisa con CookOps |
+| Credenziale MCP | `Authorization: Bearer <access_token>` | `POST /mcp/exchange`, solo per il server MCP (5 min) |
 
 - Il tenant viene **solo** dalla credenziale, mai da un parametro.
 - Il ruolo è riletto dal database a ogni richiesta: un membro rimosso o declassato perde l'accesso subito.
 - `viewer`: solo `GET`, più `POST /account/password` e `POST /costing/preview` (che non scrivono).
 - **Manager** = `owner` o `admin`. Solo `owner` assegna o gestisce il ruolo `admin`.
 - Il servizio CookOps lavora nel tenant `DEFAULT_TENANT_ID`.
+- Un token personale `frm_…` presentato direttamente all'API è rifiutato (401): vale solo presso il server MCP.
+
+### Credenziale MCP (Specifica MCP v1.3, §3)
+
+- Sessione firmata con `aud = fiches-api`, `via = mcp`, scope e id del token personale; durata 5 minuti. Le sessioni dell'app hanno `aud = fiches-app` (o nessuna `aud` se emesse prima); ogni altra `aud` è rifiutata.
+- A ogni richiesta: ruolo riletto **e** token personale riletto (revocato, scaduto o account rimosso → 401 subito).
+- Scope effettivo = scope del token ∩ ruolo: un `viewer` ha solo `read`.
+- **Lo scope prevale sul ruolo, e nessuna scrittura diretta**: solo le route qui sotto; il resto risponde 403 `forbidden` (lettura fuori elenco, o scrittura con `propose`) o `scope_missing` (scrittura con solo `read`).
+  - `GET /fiches`, `/fiches/:id`, `/fiches/:id/costing`, `POST /costing/preview`
+  - `GET /suppliers`, `/suppliers/:id/products`, `/suppliers/:id/products/:productId/price-history`, `/price-changes`
+  - `GET /categories`, `/sites`
+- Esclusi: membri, registro, impostazioni, account, gestione dei token, route CookOps.
 
 ## Pubbliche (senza sessione)
 
@@ -29,6 +42,7 @@ Base: `https://fiches-recettes-backend-production.up.railway.app/api` in produzi
 | POST | `/auth/password/reset` | `{ token, password }`; link monouso 60 min |
 | GET | `/invites/:token` | stato dell'invito nominativo |
 | POST | `/invites/:token/accept` | crea l'account e apre la sessione |
+| POST | `/mcp/exchange` | solo server MCP: header `X-MCP-Server-Secret` + `{ token: "frm_…" }` → `{ access_token, token_type, expires_in: 300, expires_at, scopes, role }`. 404 senza `MCP_SERVER_SECRET`; 401 `unauthorized` / `token_revoked` / `token_expired`; 5 errori di secret per IP in 15 min → 429 `rate_limited` |
 
 ## Fiche
 
@@ -84,6 +98,9 @@ Regole e stati: [`COOKOPS_INTEGRATION_CONTRACT.md`](COOKOPS_INTEGRATION_CONTRACT
 | PATCH / DELETE | `/members/:userId` | manager | ruolo / rimozione (cancella l'account); registro |
 | GET | `/audit` | manager | registro, `?before=<id>&limit=` (50, max 200) |
 | POST | `/account/password` | utente | password attuale + nuova; registro |
+| GET | `/account/mcp-tokens` | utente (anche viewer) | propri token attivi o scaduti (mai il segreto, solo `frm_xxxxxx…`), `allowedScopes`, `allowedDays` |
+| POST | `/account/mcp-tokens` | utente (anche viewer) | `{ name, scopes: ["read"] o ["read","propose"], expiresInDays: 30/90/180/365 }` (default 90); token restituito **una volta**; max 10 attivi; viewer solo `read`; registro |
+| DELETE | `/account/mcp-tokens/:id` | utente | revoca immediata del proprio token; registro |
 | GET / PUT | `/onboarding` | utente | avanzamento dei primi passi |
 | POST | `/reset` | – | registrata solo con `ALLOW_DB_RESET=true` + header `X-Reset-Token` |
 
@@ -121,5 +138,5 @@ Calcolato con gli stessi moduli dell'anteprima (`src/utils/ficheCostReport.ts`).
 
 ## Errori
 
-- Route nuove (costing): `{ ok: false, code, message, retryable }`, con `not_found` anche per una risorsa di un altro tenant.
+- Route nuove (costing, token MCP, exchange, rifiuti della credenziale MCP): `{ ok: false, code, message, retryable }`, con `not_found` anche per una risorsa di un altro tenant.
 - Route più vecchie: `{ ok: false, error }` o `{ error }`. Da uniformare prima dell'MCP (Specifica v1.3 §8).

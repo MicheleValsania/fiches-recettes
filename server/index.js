@@ -26,6 +26,13 @@ import { createEmailService, readEmailConfig } from "./email.js";
 import { emailLang, welcomeEmail } from "./emailTemplates.js";
 import { ensurePasswordResetSchema, registerPasswordResetRoutes } from "./passwordReset.js";
 import { MAX_SERVICE_CODE_UPDATES, applyServiceCodeUpdates, readServiceCatalog } from "./catalogLinks.js";
+import {
+  ensureMcpTokenSchema,
+  loadActiveMcpToken,
+  mcpAccessError,
+  registerMcpExchangeRoute,
+  registerMcpTokenRoutes,
+} from "./mcpTokens.js";
 
 const app = express();
 const route = (method, path, handler) => app[method](path, asyncRoute(handler));
@@ -42,6 +49,8 @@ const registrationEnabled = process.env.REGISTRATION_ENABLED === "true";
 const registrationInviteCode = (process.env.REGISTRATION_INVITE_CODE || "").trim();
 const allowDbReset = process.env.ALLOW_DB_RESET === "true";
 const dbResetToken = (process.env.DB_RESET_TOKEN || "").trim();
+// Secret du serveur MCP pour POST /api/mcp/exchange (Spécification MCP v1.3, §3). Vide : accès MCP désactivé.
+const mcpServerSecret = (process.env.MCP_SERVER_SECRET || "").trim();
 const requestedTokenTtl = Number(process.env.AUTH_TOKEN_TTL_SECONDS || 8 * 60 * 60);
 const tokenTtlSeconds = Number.isFinite(requestedTokenTtl) && requestedTokenTtl > 0
   ? requestedTokenTtl
@@ -63,6 +72,12 @@ if (!defaultTenantId || !defaultTenantSlug || !defaultTenantName) {
 if (registrationEnabled && !registrationInviteCode) {
   throw new Error("REGISTRATION_INVITE_CODE is required when REGISTRATION_ENABLED=true.");
 }
+if (mcpServerSecret && mcpServerSecret.length < 32) {
+  throw new Error("MCP_SERVER_SECRET must be at least 32 characters.");
+}
+if (mcpServerSecret && (safeEqual(mcpServerSecret, serviceToken) || safeEqual(mcpServerSecret, authTokenSecret))) {
+  throw new Error("MCP_SERVER_SECRET must differ from FICHES_SERVICE_TOKEN and AUTH_TOKEN_SECRET.");
+}
 if (allowDbReset && !dbResetToken) {
   throw new Error("DB_RESET_TOKEN is required when ALLOW_DB_RESET=true.");
 }
@@ -82,6 +97,7 @@ const auth = createAuth({
   tokenTtlSeconds,
 });
 const loginAttempts = createLoginAttemptTracker();
+const mcpExchangeAttempts = createLoginAttemptTracker();
 
 app.set("trust proxy", 1);
 
@@ -115,7 +131,9 @@ app.use((_req, res, next) => {
 });
 
 route("get", "/api/auth/status", async (req, res) => {
-  const authContext = await resolveRequestAuth(req);
+  const resolved = await resolveRequestAuth(req);
+  // Une credential MCP n'est pas une session de l'application.
+  const authContext = resolved?.via === "mcp" ? null : resolved;
   const tenant = authContext
     ? (
         await pool.query("SELECT id, slug, name FROM tenants WHERE id = $1", [authContext.tenantId])
@@ -294,6 +312,8 @@ route("post", "/api/auth/register", async (req, res) => {
 registerPublicInviteRoutes({ route, getPool: () => pool, auth, loginAttempts });
 // Mot de passe oublié : lien par e-mail (sans session).
 registerPasswordResetRoutes({ route, getPool: () => pool, emailService, loginAttempts });
+// Serveur MCP : jeton personnel → credential interne de 5 minutes (server/mcpTokens.js).
+registerMcpExchangeRoute({ route, getPool: () => pool, auth, serverSecret: mcpServerSecret, attempts: mcpExchangeAttempts });
 
 app.use("/api", asyncRoute(async (req, res, next) => {
   if (req.path === "/health") {
@@ -302,11 +322,20 @@ app.use("/api", asyncRoute(async (req, res, next) => {
   }
   const authContext = await resolveRequestAuth(req);
   if (authContext) {
-    // Lecture seule, sauf pour changer son propre mot de passe.
+    // Credential MCP : liste fermée de routes, et le scope l'emporte sur le rôle.
+    if (authContext.via === "mcp") {
+      const denied = mcpAccessError(req.method, req.path, authContext.scopes);
+      if (denied) {
+        res.status(denied.status).json({ ok: false, code: denied.code, message: denied.message, retryable: false });
+        return;
+      }
+    }
+    // Lecture seule, sauf pour changer son propre mot de passe et gérer ses jetons personnels.
     if (
       authContext.role === "viewer" &&
       !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
       req.path !== "/account/password" &&
+      !req.path.startsWith("/account/mcp-tokens") &&
       req.path !== "/costing/preview" // calcul sans écriture
     ) {
       res.status(403).json({ ok: false, error: "read_only" });
@@ -365,16 +394,19 @@ pool.on("error", (error) => {
   console.error(`Postgres idle connection closed: ${error.message}`);
 });
 
-const validateSession = createSessionValidator(async ({ userId, tenantId: targetTenantId }) => {
-  const { rows } = await pool.query(
-    `SELECT app_user.is_active AS active, membership.role
-     FROM app_users AS app_user
-     JOIN tenant_memberships AS membership ON membership.user_id = app_user.id
-     WHERE app_user.id = $1 AND membership.tenant_id = $2`,
-    [userId, targetTenantId]
-  );
-  return rows[0] || null;
-});
+const validateSession = createSessionValidator(
+  async ({ userId, tenantId: targetTenantId }) => {
+    const { rows } = await pool.query(
+      `SELECT app_user.is_active AS active, membership.role
+       FROM app_users AS app_user
+       JOIN tenant_memberships AS membership ON membership.user_id = app_user.id
+       WHERE app_user.id = $1 AND membership.tenant_id = $2`,
+      [userId, targetTenantId]
+    );
+    return rows[0] || null;
+  },
+  (identity) => loadActiveMcpToken(pool, identity)
+);
 
 async function resolveRequestAuth(req) {
   return validateSession(auth.requestAuth(req));
@@ -557,6 +589,7 @@ async function bootstrapSchema() {
     await ensureMemberInviteSchema(client);
     await ensurePasswordResetSchema(client);
     await ensureAuditSchema(client);
+    await ensureMcpTokenSchema(client);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
@@ -730,6 +763,7 @@ registerCategoryRoutes({ route, pool, tenantId });
 registerMergeRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES });
 registerAuditRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES });
 registerMemberRoutes({ route, pool, tenantId, emailService });
+registerMcpTokenRoutes({ route, pool, tenantId });
 
 // Étapes de « Premiers pas » (src/components/OnboardingHub.tsx, ONBOARDING_STEP_IDS).
 const onboardingStepIds = new Set(["example", "supplier", "products", "fiche", "link", "foodcost", "export", "guide"]);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { fillTemplate, type Lang } from "../i18n";
 import AuditPanel from "./AuditPanel";
+import McpTokensPanel from "./McpTokensPanel";
 import MembersPanel from "./MembersPanel";
 import {
   ApiError,
@@ -19,7 +20,7 @@ import {
   type Site,
 } from "../utils/db";
 
-// Paramètres de l'établissement : nom, points de vente, catégories et membres.
+// Paramètres de l'établissement : nom, points de vente, catégories, membres, registre et jetons IA personnels.
 // Réservé aux propriétaires et administrateurs (le serveur le vérifie aussi).
 
 type Props = { lang: Lang; onBack: () => void; onNameChange: (name: string) => void };
@@ -388,6 +389,7 @@ export default function SettingsPage({ lang, onBack, onNameChange }: Props) {
 
       {canManage ? <MembersPanel lang={lang} /> : null}
       {canManage ? <AuditPanel lang={lang} /> : null}
+      <McpTokensPanel lang={lang} />
 
       {pendingDelete ? (
         <div className="setup-backdrop no-print" role="presentation">
