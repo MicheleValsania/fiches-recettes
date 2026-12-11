@@ -14,7 +14,7 @@ import { readConfig } from "../src/config.js";
 
 const MCP_SECRET = "local-integration-mcp-server-secret-0123456789";
 const options = { skip: !testDatabaseUrl, timeout: 90_000 };
-const EXPECTED_TOOLS = ["get_fiche", "get_price_history", "list_fiches", "list_products", "list_suppliers"];
+const EXPECTED_TOOLS = ["build_order_list", "get_cost_impact", "get_fiche", "get_price_history", "list_fiches", "list_products", "list_suppliers"];
 
 async function startStack(t, { ratePerMinute = 60, logger } = {}) {
   const { baseUrl, pool } = await startIntegrationServer(t, { env: { MCP_SERVER_SECRET: MCP_SECRET } });
@@ -141,11 +141,27 @@ test("read tools over MCP: annotations, data of one establishment only, costing 
   });
   assert.equal((await call(client, "list_products", { supplier_id: seededB.supplier.id })).data.total, 0);
 
-  const history = await call(client, "get_price_history", { supplier_id: seededA.supplier.id, product_id: seededA.product.id });
+  const history = await call(client, "get_price_history", { product_id: seededA.product.id });
   assert.ok(history.data.history.length >= 1);
   assert.equal(history.data.history[0].unit_price_ht, 5);
-  const foreignHistory = await call(client, "get_price_history", { supplier_id: seededB.supplier.id, product_id: seededB.product.id });
-  assert.equal(foreignHistory.data.total, 0);
+  const foreignHistory = await call(client, "get_price_history", { product_id: seededB.product.id });
+  assert.equal(foreignHistory.isError, true);
+  assert.equal(foreignHistory.data.code, "not_found");
+
+  // Calculs faits par Express, rien n'est écrit.
+  const impact = await call(client, "get_cost_impact", { product_id: seededA.product.id, new_unit_price: 6 });
+  assert.equal(impact.isError, undefined);
+  assert.deepEqual(impact.data.fiches.map((item) => [item.id, item.via]), [[seededA.ficheId, "direct"]]);
+  // 0,5 l × (6 − 5) € / 4 portions.
+  assert.equal(impact.data.fiches[0].delta_per_portion_ht, 0.125);
+  assert.equal((await call(client, "list_products", { query: "creme 35" })).data.products[0].unit_price_ht, 5);
+  assert.equal((await call(client, "get_cost_impact", { product_id: seededB.product.id, new_unit_price: 6 })).data.code, "not_found");
+
+  const order = await call(client, "build_order_list", { lines: [{ fiche_id: seededA.ficheId, portions: 8 }] });
+  assert.deepEqual(order.data.lines.map((line) => [line.product_name, line.qty_net, line.unit]), [["Crème 35 % A", 1, "l"]]);
+  assert.deepEqual(order.data.unresolved.map((line) => [line.ingredient, line.reason]), [["Vanille", "not_linked"]]);
+  const foreignOrder = await call(client, "build_order_list", { lines: [{ fiche_id: seededB.ficheId, portions: 4 }] });
+  assert.deepEqual(foreignOrder.data.unresolved.map((line) => line.reason), ["fiche_not_found"]);
 });
 
 test("authentication: missing, unknown, revoked tokens and origins are refused; the token never reaches other routes", options, async (t) => {

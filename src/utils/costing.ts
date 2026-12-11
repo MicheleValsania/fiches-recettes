@@ -104,7 +104,8 @@ export function parseQtyUnit(value: string | null | undefined): QtyUnit | null {
   return UNIT_ALIASES[value.trim().toLowerCase()] ?? null;
 }
 
-function qtyInPriceUnit(parsed: ParsedQty, unitPriceUnit: IngredientLine["unitPriceUnit"]): number | null {
+/** Quantité convertie dans l'unité d'un prix (kg ↔ g, l ↔ cl ↔ ml, pc) ; null si les familles diffèrent. */
+export function qtyInPriceUnit(parsed: ParsedQty, unitPriceUnit: IngredientLine["unitPriceUnit"]): number | null {
   if (!unitPriceUnit || parsed.ambiguous) return null;
 
   if (unitPriceUnit === "kg") {

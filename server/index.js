@@ -20,6 +20,7 @@ import { registerMergeRoutes } from "./merge.js";
 // Node ≥ 22.18 efface les types à la volée (package.json → engines). Avec un Node plus ancien,
 // le démarrage échoue sur ERR_UNKNOWN_FILE_EXTENSION.
 import { registerCostingRoutes } from "./costing.js";
+import { registerPlanningRoutes } from "./planning.js";
 import { auditFor, ensureAuditSchema, purgeOldAudit, registerAuditRoutes } from "./audit.js";
 import { withTransaction as withPoolTransaction } from "./transaction.js";
 import { ensureMemberInviteSchema, registerMemberRoutes, registerPublicInviteRoutes } from "./memberInvites.js";
@@ -353,7 +354,7 @@ app.use("/api", asyncRoute(async (req, res, next) => {
       !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
       req.path !== "/account/password" &&
       !req.path.startsWith("/account/mcp-tokens") &&
-      req.path !== "/costing/preview" // calcul sans écriture
+      !["/costing/preview", "/costing/impact", "/orders/build-list"].includes(req.path) // calculs sans écriture
     ) {
       sendError(res, 403, "read_only", "This account is read-only.");
       return;
@@ -781,6 +782,8 @@ route("post", "/api/account/password", async (req, res) => {
 
 // Food cost calculé avec les modules TypeScript de l'application (server/costing.js).
 registerCostingRoutes({ route, pool, tenantId });
+// Produits, impact d'un prix, liste d'achat (server/planning.js) : calculs sans écriture.
+registerPlanningRoutes({ route, pool, tenantId });
 
 registerCategoryRoutes({ route, pool, tenantId });
 registerMergeRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES });

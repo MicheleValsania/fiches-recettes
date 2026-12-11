@@ -6,12 +6,11 @@ import { normalizeName } from "../../src/utils/nameMatch.ts";
 
 // Outils v0, lecture seule (Spécification MCP v1.3, §6.1). Aucun calcul ici : chaque outil lit
 // l'API Express avec la credential de la personne, filtre ou met en forme, et rend le résultat.
-// get_cost_impact et build_order_list viendront avec leurs routes Express (PR suivante).
+// get_cost_impact et build_order_list : calculs faits par Express (server/planning.js), jamais ici.
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
-const SUPPLIER_CONCURRENCY = 4;
 
 const id = (label) => z.string().trim().min(1).max(100).describe(label);
 const query = z.string().trim().max(120).optional().describe("Texte à chercher (accents, casse et ponctuation ignorés).");
@@ -34,19 +33,6 @@ const matches = (needle) => {
 function page(items, max) {
   const size = max ?? DEFAULT_LIMIT;
   return { items: items.slice(0, size), total: items.length, truncated: items.length > size };
-}
-
-async function mapLimited(items, worker, concurrency) {
-  const results = new Array(items.length);
-  let next = 0;
-  async function run() {
-    while (next < items.length) {
-      const index = next++;
-      results[index] = await worker(items[index]);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, run));
-  return results;
 }
 
 const productView = (product, supplierName) => ({
@@ -145,25 +131,12 @@ export function registerReadTools(server, api) {
       annotations: READ_ONLY,
     },
     async ({ supplier_id, query: text, limit: max }) => {
-      const suppliersResult = await api.get("/suppliers");
-      if (!suppliersResult.ok) return fail(suppliersResult);
-      const names = new Map(suppliersResult.data.map((supplier) => [supplier.id, supplier.name]));
-      const supplierIds = supplier_id ? [supplier_id] : suppliersResult.data.map((supplier) => supplier.id);
-
-      const lists = await mapLimited(
-        supplierIds,
-        (supplierId) => api.get(`/suppliers/${encodeURIComponent(supplierId)}/products`),
-        SUPPLIER_CONCURRENCY
-      );
-      const failed = lists.find((result) => !result.ok);
-      if (failed) return fail(failed);
-
-      const byName = matches(text);
-      const products = lists
-        .flatMap((result) => result.data)
-        .filter((product) => byName(product.name))
-        .map((product) => productView(product, names.get(product.supplierId) ?? null))
-        .sort((left, right) => left.name.localeCompare(right.name, "fr"));
+      const params = new URLSearchParams();
+      if (supplier_id) params.set("supplier_id", supplier_id);
+      if (text) params.set("query", text);
+      const result = await api.get(`/products${params.size ? `?${params}` : ""}`);
+      if (!result.ok) return fail(result);
+      const products = result.data.map((product) => productView(product, product.supplierName ?? null));
       const { items, total, truncated } = page(products, max);
       return ok({ products: items, total, truncated });
     }
@@ -174,17 +147,12 @@ export function registerReadTools(server, api) {
     {
       title: "Historique des prix d'un produit",
       description:
-        "Variations de prix d'un produit (100 dernières) : date, ancien et nouveau prix, variation %, source (manual, csv, cookops). supplier_id et product_id viennent de list_products. Un produit inconnu donne une liste vide.",
-      inputSchema: {
-        supplier_id: id("Identifiant du fournisseur du produit (list_products)."),
-        product_id: id("Identifiant du produit (list_products)."),
-      },
+        "Variations de prix d'un produit (100 dernières) : date, ancien et nouveau prix, variation %, source (manual, csv, cookops). product_id vient de list_products.",
+      inputSchema: { product_id: id("Identifiant du produit (list_products).") },
       annotations: READ_ONLY,
     },
-    async ({ supplier_id, product_id }) => {
-      const result = await api.get(
-        `/suppliers/${encodeURIComponent(supplier_id)}/products/${encodeURIComponent(product_id)}/price-history`
-      );
+    async ({ product_id }) => {
+      const result = await api.get(`/products/${encodeURIComponent(product_id)}/price-history`);
       if (!result.ok) return fail(result);
       const history = result.data.map((row) => ({
         date: row.effectiveDate ?? row.createdAt,
@@ -197,6 +165,59 @@ export function registerReadTools(server, api) {
         document_ref: row.documentRef ?? null,
       }));
       return ok({ history, total: history.length });
+    }
+  );
+
+  server.registerTool(
+    "get_cost_impact",
+    {
+      title: "Impact d'un nouveau prix sur les fiches",
+      description:
+        "Simule un nouveau prix HT pour un produit et rend les fiches touchées (directement ou via une sous-recette), avec le coût par portion et le food cost % avant → après. Rien n'est modifié. Les fiches au coût incomplet n'ont qu'une borne inférieure (food_cost_pct null).",
+      inputSchema: {
+        product_id: id("Identifiant du produit (list_products)."),
+        new_unit_price: z.number().min(0).max(1_000_000).describe("Nouveau prix HT par unité."),
+        unit: z.enum(["kg", "g", "l", "cl", "ml", "pc"]).optional().describe("Unité du nouveau prix (défaut : unité actuelle du produit)."),
+      },
+      annotations: READ_ONLY,
+    },
+    async ({ product_id, new_unit_price, unit }) => {
+      const result = await api.post("/costing/impact", { product_id, new_unit_price, ...(unit ? { unit } : {}) });
+      if (!result.ok) return fail(result);
+      const { ok: _ok, ...impact } = result.data;
+      return ok(impact);
+    }
+  );
+
+  server.registerTool(
+    "build_order_list",
+    {
+      title: "Liste d'achat pour un plan de production",
+      description:
+        "À partir de lignes de production (fiche × portions), rend les quantités à acheter par produit (qty_net, et qty_gross avec le rendement), groupées par fournisseur, sous-recettes développées. Les lignes non résolues sont dans unresolved avec leur raison ; les lignes « non chiffrées » (eau, sel) restent à acheter si elles sont reliées. Quantités dans l'unité du produit, sans arrondi aux colis. Rien n'est modifié.",
+      inputSchema: {
+        lines: z
+          .array(
+            z.object({
+              fiche_id: id("Identifiant de la fiche (list_fiches)."),
+              portions: z.number().positive().max(100_000).describe("Portions à produire."),
+            })
+          )
+          .min(1)
+          .max(100)
+          .describe("Plan de production."),
+        expand_sub_recipes: z
+          .boolean()
+          .optional()
+          .describe("true (défaut) : développer les sous-recettes en produits ; false : les lister dans preparations."),
+      },
+      annotations: READ_ONLY,
+    },
+    async ({ lines, expand_sub_recipes }) => {
+      const result = await api.post("/orders/build-list", { lines, ...(expand_sub_recipes === undefined ? {} : { expand_sub_recipes }) });
+      if (!result.ok) return fail(result);
+      const { ok: _ok, ...list } = result.data;
+      return ok(list);
     }
   );
 }

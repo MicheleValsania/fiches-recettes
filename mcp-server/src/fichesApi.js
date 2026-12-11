@@ -75,15 +75,21 @@ export function createFichesApi({ apiUrl, serverSecret, requestTimeoutMs = 10_00
 
   /** Client lié à un jeton personnel, pour la durée d'une requête MCP. */
   function forToken(token) {
+    async function send(path, init = {}) {
+      const exchanged = await credentialFor(token);
+      if (!exchanged.ok) return exchanged;
+      const result = await call(path, {
+        ...init,
+        headers: { ...(init.headers ?? {}), Authorization: `Bearer ${exchanged.credential.accessToken}` },
+      });
+      // Credential refusée (jeton révoqué, membre retiré) : on oublie l'entrée.
+      if (!result.ok && result.status === 401) credentials.delete(tokenKey(token));
+      return result;
+    }
     return {
-      async get(path) {
-        const exchanged = await credentialFor(token);
-        if (!exchanged.ok) return exchanged;
-        const result = await call(path, { headers: { Authorization: `Bearer ${exchanged.credential.accessToken}` } });
-        // Credential refusée (jeton révoqué, membre retiré) : on oublie l'entrée.
-        if (!result.ok && result.status === 401) credentials.delete(tokenKey(token));
-        return result;
-      },
+      get: (path) => send(path),
+      /** POST de calcul seulement (impact, liste d'achat) : Express refuse toute écriture à la credential MCP. */
+      post: (path, body) => send(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
     };
   }
 

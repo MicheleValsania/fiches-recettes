@@ -14,7 +14,7 @@ Base: `https://fiches-recettes-backend-production.up.railway.app/api` in produzi
 
 - Il tenant viene **solo** dalla credenziale, mai da un parametro.
 - Il ruolo è riletto dal database a ogni richiesta: un membro rimosso o declassato perde l'accesso subito.
-- `viewer`: solo `GET`, più `POST /account/password` e `POST /costing/preview` (che non scrivono).
+- `viewer`: solo `GET`, più `POST /account/password`, `/account/mcp-tokens` e i calcoli `POST /costing/preview`, `/costing/impact`, `/orders/build-list` (che non scrivono).
 - **Manager** = `owner` o `admin`. Solo `owner` assegna o gestisce il ruolo `admin`.
 - Il servizio CookOps lavora nel tenant `DEFAULT_TENANT_ID`.
 - Un token personale `frm_…` presentato direttamente all'API è rifiutato (401): vale solo presso il server MCP.
@@ -28,6 +28,7 @@ Base: `https://fiches-recettes-backend-production.up.railway.app/api` in produzi
   - `GET /fiches`, `/fiches/:id`, `/fiches/:id/costing`, `POST /costing/preview`
   - `GET /suppliers`, `/suppliers/:id/products`, `/suppliers/:id/products/:productId/price-history`, `/price-changes`
   - `GET /categories`, `/sites`
+  - `GET /products`, `/products/:id/price-history`, `POST /costing/impact`, `POST /orders/build-list` (calcoli senza scrittura)
 - Esclusi: membri, registro, impostazioni, account, gestione dei token, route CookOps.
 - **Nessun inoltro di token** (Specifica §3): Express accetta solo la propria credenziale firmata. Un token `frm_`, un token OAuth o qualsiasi token non firmato dall'API è rifiutato; il server MCP deve sempre passare da `/mcp/exchange`.
 - **OAuth (percorso B, non implementato)**: il server MCP validerà l'access token OAuth (audience = risorsa MCP) e lo scambierà con la stessa credenziale interna. Cambierà solo la prova presentata a `/mcp/exchange` (una concessione OAuth al posto di un `frm_`, legata come oggi a utente + tenant + scope); la credenziale, l'elenco delle route e i controlli di Express restano identici.
@@ -71,6 +72,10 @@ Base: `https://fiches-recettes-backend-production.up.railway.app/api` in produzi
 | GET | `/suppliers/:id/products/:productId/price-history` | tutti | |
 | POST | `/suppliers/:supplierId/merge` | manager | `{ into }`; registro |
 | POST | `/suppliers/:supplierId/products/:productId/merge` | manager | `{ into }`; registro |
+| GET | `/products` | tutti | tutti i prodotti con nome del fornitore; `?supplier_id=`, `?query=` (normalizzazione unica) |
+| GET | `/products/:id/price-history` | tutti | ultime 100 variazioni; prodotto di un altro tenant o inesistente → 404 `not_found` |
+| POST | `/costing/impact` | tutti (anche viewer, MCP) | `{ product_id, new_unit_price, unit? }` → fiche attive toccate (direttamente o via sotto-ricetta, stessa risoluzione del food cost), `before` / `after` (costo per porzione, completo, food cost %) e `delta_per_portion_ht`. Nessuna scrittura |
+| POST | `/orders/build-list` | tutti (anche viewer, MCP) | `{ lines: [{ fiche_id, portions }] (1-100), expand_sub_recipes? }` → `lines[]` per prodotto (`qty_net`, `qty_gross`, unità del prodotto, fiche), `preparations[]`, `unresolved[]` con `reason`. Senza arrotondamento ai colli. Nessuna scrittura (`src/utils/orderList.ts`) |
 | GET | `/price-changes` | tutti | `?pending=false`, `?limit=` (max 500) |
 | POST | `/price-changes/:changeId/acknowledge` | editor+ | registro |
 
