@@ -236,7 +236,7 @@ export function registerPlanningRoutes({ route, pool, tenantId }) {
         qty_net: line.qtyNet,
         qty_gross: line.qtyGross,
         not_costed: line.notCosted,
-        fiches: line.fiches,
+        fiches: line.fiches.map((item) => ({ id: item.id, title: item.title, qty_net: item.qtyNet, qty_gross: item.qtyGross })),
       })),
       preparations: list.preparations.map((item) => ({ fiche_id: item.ficheId, title: item.title, qty: item.qty, unit: item.unit })),
       unresolved: list.unresolved.map((item) => ({
@@ -246,6 +246,10 @@ export function registerPlanningRoutes({ route, pool, tenantId }) {
         qty: item.qty,
         reason: item.reason,
         ...(item.notCosted ? { not_costed: true } : {}),
+        ...(item.root ? { root_fiche_id: item.root.id, root_fiche_title: item.root.title } : {}),
+        ...(item.needed
+          ? { qty_needed: item.needed.qtyNet, qty_needed_gross: item.needed.qtyGross, unit_needed: item.needed.unit }
+          : {}),
       })),
       packaging_note: "Quantities are in the product's unit, not rounded to purchase packs (pack sizes are not recorded in Fiches).",
     });

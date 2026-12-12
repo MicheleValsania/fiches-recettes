@@ -10,7 +10,10 @@
 // - qty_gross = qty_net ÷ (yieldPct / 100) : la quantité de la fiche est nette.
 // - Lignes « non chiffrées » gardées : ce sont des ingrédients à acheter.
 // - Pas de conditionnement connu : quantités dans l'unité du produit, sans arrondi aux colis.
-// - Ce qui ne se résout pas va dans `unresolved` avec sa raison, sans faire échouer la liste.
+// - Ce qui ne se résout pas va dans `unresolved` avec sa raison, sans faire échouer la liste ;
+//   quand la quantité est lisible, la quantité nécessaire est donnée dans l'unité de la fiche.
+// - Chaque ligne et chaque non-résolu indique la fiche du plan d'où il vient (`fiches`, `root`),
+//   avec la part de chaque fiche : un outil de commande peut refaire le détail par plat.
 
 import type { FicheTechnique, IngredientLine, QtyUnit } from "../types/fiche.ts";
 import { priceFromIndex, type PriceIndex } from "./catalog.ts";
@@ -48,6 +51,8 @@ export type UnresolvedReason =
   | "sub_recipe_cycle"
   | "sub_recipe_depth";
 
+export type RootFiche = { id: string; title: string };
+
 export type UnresolvedLine = {
   ficheId: string;
   ficheTitle: string;
@@ -55,13 +60,20 @@ export type UnresolvedLine = {
   qty: string;
   reason: UnresolvedReason;
   notCosted?: boolean;
+  /** Fiche of the production plan this line comes from (differs from ficheId inside a sub-recipe). */
+  root?: RootFiche;
+  /** Quantity needed for the plan, in the unit written on the fiche, when the quantity is readable. */
+  needed?: { qtyNet: number; qtyGross: number; unit: string | null };
 };
+
+export type OrderLineFiche = RootFiche & { qtyNet: number; qtyGross: number };
 
 export type OrderLine = OrderProduct & {
   qtyNet: number;
   qtyGross: number;
   notCosted: boolean;
-  fiches: Array<{ id: string; title: string }>;
+  /** Fiches of the plan using this product, with their share (sums to qtyNet / qtyGross). */
+  fiches: OrderLineFiche[];
 };
 
 export type Preparation = { ficheId: string; title: string; qty: number; unit: QtyUnit };
@@ -99,9 +111,18 @@ export async function buildOrderList(
   const unresolved: UnresolvedLine[] = [];
 
   /** `factor` : nombre de « fiches entières » à produire. */
-  async function walk(fiche: FicheTechnique, factor: number, stack: string[], root: { id: string; title: string }) {
+  async function walk(fiche: FicheTechnique, factor: number, stack: string[], root: RootFiche) {
     for (const ingredient of fiche.ingredients ?? []) {
       if (!label(ingredient).trim() && !ingredient.qty?.trim()) continue;
+      const parsed = parseQuantity(ingredient.qty || "");
+      const needed =
+        parsed && !parsed.ambiguous
+          ? {
+              qtyNet: round(parsed.value * factor),
+              qtyGross: round((parsed.value * factor) / yieldFactor(ingredient.yieldPct)),
+              unit: parsed.unit ?? parsed.unknownUnit ?? null,
+            }
+          : undefined;
       const miss = (reason: UnresolvedReason) =>
         unresolved.push({
           ficheId: fiche.id,
@@ -110,9 +131,10 @@ export async function buildOrderList(
           qty: ingredient.qty ?? "",
           reason,
           ...(ingredient.notCosted ? { notCosted: true } : {}),
+          root,
+          ...(needed ? { needed } : {}),
         });
 
-      const parsed = parseQuantity(ingredient.qty || "");
       if (!parsed) {
         miss("no_qty");
         continue;
@@ -180,7 +202,13 @@ export async function buildOrderList(
       current.qtyNet = round(current.qtyNet + qtyNet);
       current.qtyGross = round(current.qtyGross + qtyGross);
       current.notCosted = current.notCosted && Boolean(ingredient.notCosted);
-      if (!current.fiches.some((item) => item.id === root.id)) current.fiches.push(root);
+      const share = current.fiches.find((item) => item.id === root.id);
+      if (share) {
+        share.qtyNet = round(share.qtyNet + qtyNet);
+        share.qtyGross = round(share.qtyGross + qtyGross);
+      } else {
+        current.fiches.push({ ...root, qtyNet: round(qtyNet), qtyGross: round(qtyGross) });
+      }
       lines.set(product.id, current);
     }
   }
@@ -188,12 +216,19 @@ export async function buildOrderList(
   for (const { ficheId, portions } of plan) {
     const fiche = await load(ficheId);
     if (!fiche) {
-      unresolved.push({ ficheId, ficheTitle: "", ingredient: "", qty: "", reason: "fiche_not_found" });
+      unresolved.push({ ficheId, ficheTitle: "", ingredient: "", qty: "", reason: "fiche_not_found", root: { id: ficheId, title: "" } });
       continue;
     }
     const fichePortions = Number(fiche.portions);
     if (!Number.isFinite(fichePortions) || fichePortions <= 0) {
-      unresolved.push({ ficheId, ficheTitle: fiche.title, ingredient: "", qty: "", reason: "no_portions" });
+      unresolved.push({
+        ficheId,
+        ficheTitle: fiche.title,
+        ingredient: "",
+        qty: "",
+        reason: "no_portions",
+        root: { id: fiche.id, title: fiche.title },
+      });
       continue;
     }
     await walk(fiche, portions / fichePortions, [fiche.id], { id: fiche.id, title: fiche.title });
