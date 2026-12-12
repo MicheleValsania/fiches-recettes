@@ -32,7 +32,7 @@ Toute mise à jour du SDK ou du protocole : PR dédiée, avec le test d'intégra
 | `list_products` | `supplier_id?`, `query?`, `limit?` | id, nom, fournisseur, code, prix HT, unité, prix d'origine (`GET /api/products`, un seul appel) |
 | `get_price_history` | `product_id` | variations (date, prix avant/après, %, source) ; produit inconnu → `not_found` |
 | `get_cost_impact` | `product_id`, `new_unit_price`, `unit?` | fiches touchées (directement ou par sous-recette), coût/portion et food cost % avant → après, écart (`POST /api/costing/impact`) |
-| `build_order_list` | `lines: [{ fiche_id, portions }]`, `expand_sub_recipes?` | quantités à acheter par produit (`qty_net`, `qty_gross`), `preparations[]`, `unresolved[]` avec raison (`POST /api/orders/build-list`) |
+| `build_order_list` | `lines: [{ fiche_id, portions }]`, `expand_sub_recipes?` | quantités à acheter par produit (`qty_net`, `qty_gross`, part de chaque fiche dans `fiches[]`), `preparations[]`, `unresolved[]` avec raison, fiche du plan d'origine et quantité nécessaire quand elle est lisible (`POST /api/orders/build-list`) |
 
 Toutes : `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`.
 Erreur d'outil : `isError: true` et le format unique `{ ok: false, code, message, retryable }`.

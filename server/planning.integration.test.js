@@ -110,6 +110,11 @@ test("products, price history, price impact and order list for one establishment
   assert.equal(byProduct["Crème 35 %"].qty_net, 1.16);
   assert.equal(byProduct["Crème 35 %"].supplier_code, "CR");
   assert.equal(byProduct["Sucre"].qty_net, 0.32);
+  // Share of each planned fiche, so that an ordering tool can show quantities per dish.
+  const creamShares = byProduct["Crème 35 %"].fiches;
+  assert.ok(creamShares.every((share) => typeof share.qty_net === "number" && typeof share.qty_gross === "number"));
+  assert.equal(Math.round(creamShares.reduce((sum, share) => sum + share.qty_net, 0) * 1e6) / 1e6, 1.16);
+  assert.equal(order.payload.unresolved[0].root_fiche_id, order.payload.unresolved[0].fiche_id);
   assert.deepEqual(order.payload.unresolved.map((line) => line.reason), ["fiche_not_found"]);
   const noExpand = await request(baseUrl, "/api/orders/build-list", {
     method: "POST",

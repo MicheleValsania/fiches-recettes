@@ -75,7 +75,7 @@ Base: `https://fiches-recettes-backend-production.up.railway.app/api` in produzi
 | GET | `/products` | tutti | tutti i prodotti con nome del fornitore; `?supplier_id=`, `?query=` (normalizzazione unica) |
 | GET | `/products/:id/price-history` | tutti | ultime 100 variazioni; prodotto di un altro tenant o inesistente → 404 `not_found` |
 | POST | `/costing/impact` | tutti (anche viewer, MCP) | `{ product_id, new_unit_price, unit? }` → fiche attive toccate (direttamente o via sotto-ricetta, stessa risoluzione del food cost), `before` / `after` (costo per porzione, completo, food cost %) e `delta_per_portion_ht`. Nessuna scrittura |
-| POST | `/orders/build-list` | tutti (anche viewer, MCP) | `{ lines: [{ fiche_id, portions }] (1-100), expand_sub_recipes? }` → `lines[]` per prodotto (`qty_net`, `qty_gross`, unità del prodotto, fiche), `preparations[]`, `unresolved[]` con `reason`. Senza arrotondamento ai colli. Nessuna scrittura (`src/utils/orderList.ts`) |
+| POST | `/orders/build-list` | tutti (anche viewer, MCP) | `{ lines: [{ fiche_id, portions }] (1-100), expand_sub_recipes? }` → `lines[]` per prodotto (`qty_net`, `qty_gross`, unità del prodotto, `fiches[]` con la quota di ogni fiche del piano: `id`, `title`, `qty_net`, `qty_gross`), `preparations[]`, `unresolved[]` con `reason`, la fiche del piano da cui viene (`root_fiche_id`, `root_fiche_title`) e, se la quantità è leggibile, `qty_needed` / `qty_needed_gross` / `unit_needed` nell'unità scritta sulla fiche. Senza arrotondamento ai colli. Nessuna scrittura (`src/utils/orderList.ts`) |
 | GET | `/price-changes` | tutti | `?pending=false`, `?limit=` (max 500) |
 | POST | `/price-changes/:changeId/acknowledge` | editor+ | registro |
 
