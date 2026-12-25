@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { FicheTechnique, HaccpProfile, IngredientLine, QtyUnit, StorageProfile } from "../types/fiche";
+import type { FicheTechnique, IngredientLine, QtyUnit } from "../types/fiche";
 import {
   computeIngredientCost,
   DEFAULT_VAT_RATE_PCT,
@@ -9,6 +9,8 @@ import {
 } from "../utils/costing";
 import { costIssueText } from "../utils/costIssueText";
 import { findMatch, normalizeName, sameName } from "../utils/nameMatch";
+import AllergenPicker from "./AllergenPicker";
+import FoodSafetySection from "./FoodSafetySection";
 import { GuideLink, type GuideSection } from "./LegalLinks";
 
 /** En dessous, le rendement d'un ingrédient est signalé (le coût est divisé par ce %). */
@@ -34,6 +36,10 @@ type Props = {
   ) => { unitPrice: number | null; unit: string | null } | null;
   onPriceIndexRefresh: (ingredientsv: FicheTechnique["ingredients"]) => Promise<void> | void;
   subRecipeCosts: Record<string, SubRecipeCost>;
+  /** Propriétaire et administrateurs : seuls à pouvoir valider « Hygiène et conservation ». */
+  canValidate: boolean;
+  validating: boolean;
+  onValidate: () => void;
   /** Un fournisseur ou un produit vient d'être créé depuis la fiche (message, Premiers pas). */
   onCatalogCreated?: (event: { kind: "supplier" | "product" | "price"; name: string }) => void;
 };
@@ -56,22 +62,6 @@ function updateIngredient(
   return ingredients.map((ing, i) => (i === index ? { ...ing, ...patch } : ing));
 }
 
-function updateHaccpProfile(
-  profiles: HaccpProfile[],
-  index: number,
-  patch: Partial<HaccpProfile>
-) {
-  return profiles.map((profile, i) => (i === index ? { ...profile, ...patch } : profile));
-}
-
-function updateStorageProfile(
-  profiles: StorageProfile[],
-  index: number,
-  patch: Partial<StorageProfile>
-) {
-  return profiles.map((profile, i) => (i === index ? { ...profile, ...patch } : profile));
-}
-
 export default function FicheForm({
   fiche,
   lang,
@@ -79,6 +69,9 @@ export default function FicheForm({
   getPriceForIngredient,
   onPriceIndexRefresh,
   subRecipeCosts,
+  canValidate,
+  validating,
+  onValidate,
   onCatalogCreated,
 }: Props) {
   // Réponse déjà donnée pour un nom proche d'un existant : une seule question par nom,
@@ -90,9 +83,6 @@ export default function FicheForm({
   const [sites, setSites] = useState<Site[]>([]);
   const [productsBySupplier, setProductsBySupplier] = useState<Record<string, SupplierProduct[]>>({});
   const [priceDrafts, setPriceDrafts] = useState<Record<string, { unitPrice: string; unit: string }>>({});
-  const [showAdvancedHaccp, setShowAdvancedHaccp] = useState(false);
-  const [showAdvancedStorage, setShowAdvancedStorage] = useState(false);
-  const [showAdvancedLabel, setShowAdvancedLabel] = useState(false);
   const [subRecipeOptions, setSubRecipeOptions] = useState<FicheListItem[]>([]);
 
   useEffect(() => {
@@ -208,52 +198,6 @@ export default function FicheForm({
   const addEquipment = () => set({ equipment: [...fiche.equipment, ""] });
   const removeEquipment = (idx: number) => set({ equipment: fiche.equipment.filter((_, i) => i !== idx) });
 
-  const addAllergen = () => set({ allergens: [...fiche.allergens, ""] });
-  const removeAllergen = (idx: number) => set({ allergens: fiche.allergens.filter((_, i) => i !== idx) });
-
-  const addHaccpProfile = () =>
-    set({
-      haccpProfiles: [
-        ...(fiche.haccpProfiles ?? []),
-        {
-          process: "COOK_CHILL",
-          packaging: "",
-          tempMinC: "",
-          tempMaxC: "",
-          coreTempC: "",
-          holdTimeMin: "",
-          shelfLifeValue: "",
-          shelfLifeUnit: "",
-          dlcType: "DLC",
-          startPoint: "production_date",
-          notes: "",
-        },
-      ],
-    });
-  const removeHaccpProfile = (idx: number) =>
-    set({ haccpProfiles: (fiche.haccpProfiles ?? []).filter((_, i) => i !== idx) });
-  const addStorageProfile = () =>
-    set({
-      storageProfiles: [
-        ...(fiche.storageProfiles ?? []),
-        {
-          id: `profile_${Date.now()}`,
-          mode: "",
-          dlcType: "",
-          shelfLifeValue: "",
-          shelfLifeUnit: "",
-          tempMinC: "",
-          tempMaxC: "",
-          startPoint: "",
-          allowedTransformations: [],
-          source: "chef_defined",
-          notes: "",
-        },
-      ],
-    });
-  const removeStorageProfile = (idx: number) =>
-    set({ storageProfiles: (fiche.storageProfiles ?? []).filter((_, i) => i !== idx) });
-
   const ensureSupplier = async (name: string) => {
     const trimmed = name.trim();
     if (!trimmed) return null;
@@ -361,22 +305,6 @@ export default function FicheForm({
       ),
     }));
     return created;
-  };
-
-  const labelHints = fiche.labelHints ?? {
-    labelType: "",
-    displayName: "",
-    legalName: "",
-    allergenDisplayMode: "",
-    allergenManualText: "",
-    productionLabel: "",
-    dlcLabel: "",
-    showInternalLot: false,
-    showSupplierLot: false,
-    showTempRange: false,
-    defaultStorageProfileId: "",
-    qrTarget: "",
-    templateHint: "",
   };
 
   return (
@@ -1022,450 +950,25 @@ export default function FicheForm({
 
       <div className="divider" />
 
-      <div className="section-header">
-        <h3>{t(lang, "form.allergens")}</h3>
-        <button className="btn btn-ghost" type="button" onClick={addAllergen}>
-          {t(lang, "form.addAllergen")}
-        </button>
-      </div>
-
-      <div className="list">
-        {fiche.allergens.map((al, idx) => (
-          <div key={idx} className="grid-row grid-single">
-            <input
-              className="input"
-              value={al}
-              onChange={(e) => set({ allergens: fiche.allergens.map((x, i) => (i === idx ? e.target.value : x)) })}
-              placeholder={t(lang, "form.allergenPlaceholder")}
-            />
-            <button className="icon-button" type="button" onClick={() => removeAllergen(idx)} title={t(lang, "form.remove")}>
-              x
-            </button>
-          </div>
-        ))}
-      </div>
+      <h3>{t(lang, "form.allergens")}</h3>
+      <AllergenPicker
+        allergens={fiche.allergens}
+        hasSubRecipes={fiche.ingredients.some((line) => line.subFicheId)}
+        lang={lang}
+        onChange={(allergens) => set({ allergens })}
+      />
 
       <div className="divider" />
 
-      <div className="section-header">
-        <h3>{t(lang, "form.haccpProfiles")}</h3>
-        <div className="section-actions">
-          <button className="btn btn-ghost" type="button" onClick={() => setShowAdvancedHaccp((prev) => !prev)}>
-            {showAdvancedHaccp ? t(lang, "form.showBasic") : t(lang, "form.showAdvanced")}
-          </button>
-          <button className="btn btn-ghost" type="button" onClick={addHaccpProfile}>
-            {t(lang, "form.addHaccpProfile")}
-          </button>
-        </div>
-      </div>
-
-      <div className="list">
-        {(fiche.haccpProfiles ?? []).map((profile, idx) => (
-          <div key={idx} className="ingredient-card haccp-card">
-            <div className="grid-row haccp-grid">
-              <select
-                className="input"
-                value={profile.process}
-                onChange={(e) =>
-                  set({ haccpProfiles: updateHaccpProfile(fiche.haccpProfiles ?? [], idx, { process: e.target.value as HaccpProfile["process"] }) })
-                }
-              >
-                <option value="COOK_CHILL">{t(lang, "form.haccpProcess.COOK_CHILL")}</option>
-                <option value="MARINATION">{t(lang, "form.haccpProcess.MARINATION")}</option>
-                <option value="VACUUM_PASTEURIZATION">{t(lang, "form.haccpProcess.VACUUM_PASTEURIZATION")}</option>
-                <option value="SOUS_VIDE_COOK">{t(lang, "form.haccpProcess.SOUS_VIDE_COOK")}</option>
-                <option value="FREEZING">{t(lang, "form.haccpProcess.FREEZING")}</option>
-                <option value="THAWING">{t(lang, "form.haccpProcess.THAWING")}</option>
-                <option value="HOT_HOLDING">{t(lang, "form.haccpProcess.HOT_HOLDING")}</option>
-                <option value="OTHER">{t(lang, "form.haccpProcess.OTHER")}</option>
-              </select>
-                <input
-                  className="input"
-                  value={profile.packaging}
-                  onChange={(e) =>
-                    set({ haccpProfiles: updateHaccpProfile(fiche.haccpProfiles ?? [], idx, { packaging: e.target.value }) })
-                  }
-                  placeholder={t(lang, "form.haccpPackaging")}
-                />
-              {showAdvancedHaccp ? (
-                <>
-                  <input
-                    className="input"
-                    value={profile.tempMinC}
-                    onChange={(e) =>
-                      set({ haccpProfiles: updateHaccpProfile(fiche.haccpProfiles ?? [], idx, { tempMinC: e.target.value }) })
-                    }
-                    placeholder={t(lang, "form.haccpTempMin")}
-                  />
-                  <input
-                    className="input"
-                    value={profile.tempMaxC}
-                    onChange={(e) =>
-                      set({ haccpProfiles: updateHaccpProfile(fiche.haccpProfiles ?? [], idx, { tempMaxC: e.target.value }) })
-                    }
-                    placeholder={t(lang, "form.haccpTempMax")}
-                  />
-                  <input
-                    className="input"
-                    value={profile.coreTempC}
-                    onChange={(e) =>
-                      set({ haccpProfiles: updateHaccpProfile(fiche.haccpProfiles ?? [], idx, { coreTempC: e.target.value }) })
-                    }
-                    placeholder={t(lang, "form.haccpCoreTemp")}
-                  />
-                  <input
-                    className="input"
-                    value={profile.holdTimeMin}
-                    onChange={(e) =>
-                      set({ haccpProfiles: updateHaccpProfile(fiche.haccpProfiles ?? [], idx, { holdTimeMin: e.target.value }) })
-                    }
-                    placeholder={t(lang, "form.haccpHoldMin")}
-                  />
-                  <input
-                    className="input"
-                    value={profile.shelfLifeValue}
-                    onChange={(e) =>
-                      set({ haccpProfiles: updateHaccpProfile(fiche.haccpProfiles ?? [], idx, { shelfLifeValue: e.target.value }) })
-                    }
-                    placeholder={t(lang, "form.haccpShelfLifeValue")}
-                  />
-                  <select
-                    className="input"
-                    value={profile.shelfLifeUnit}
-                    onChange={(e) =>
-                      set({ haccpProfiles: updateHaccpProfile(fiche.haccpProfiles ?? [], idx, { shelfLifeUnit: e.target.value as HaccpProfile["shelfLifeUnit"] }) })
-                    }
-                  >
-                    <option value="">{t(lang, "form.haccpShelfLifeUnit")}</option>
-                    <option value="hours">{t(lang, "form.haccpUnit.hours")}</option>
-                    <option value="days">{t(lang, "form.haccpUnit.days")}</option>
-                    <option value="months">{t(lang, "form.haccpUnit.months")}</option>
-                  </select>
-                  <select
-                    className="input"
-                    value={profile.dlcType}
-                    onChange={(e) =>
-                      set({ haccpProfiles: updateHaccpProfile(fiche.haccpProfiles ?? [], idx, { dlcType: e.target.value as HaccpProfile["dlcType"] }) })
-                    }
-                  >
-                    <option value="">{t(lang, "form.haccpDlcType")}</option>
-                    <option value="DLC">DLC</option>
-                    <option value="DDM">DDM</option>
-                  </select>
-                  <select
-                    className="input"
-                    value={profile.startPoint}
-                    onChange={(e) =>
-                      set({ haccpProfiles: updateHaccpProfile(fiche.haccpProfiles ?? [], idx, { startPoint: e.target.value as HaccpProfile["startPoint"] }) })
-                    }
-                  >
-                    <option value="">{t(lang, "form.haccpStartPoint")}</option>
-                    <option value="production_date">{t(lang, "form.haccpStart.production_date")}</option>
-                    <option value="cooling_end">{t(lang, "form.haccpStart.cooling_end")}</option>
-                    <option value="opening_date">{t(lang, "form.haccpStart.opening_date")}</option>
-                    <option value="thaw_date">{t(lang, "form.haccpStart.thaw_date")}</option>
-                    <option value="receipt_date">{t(lang, "form.haccpStart.receipt_date")}</option>
-                  </select>
-                </>
-              ) : null}
-            </div>
-            <div className="grid-row haccp-grid-note">
-              <textarea
-                className="input textarea"
-                value={profile.notes}
-                onChange={(e) =>
-                  set({ haccpProfiles: updateHaccpProfile(fiche.haccpProfiles ?? [], idx, { notes: e.target.value }) })
-                }
-                placeholder={t(lang, "form.haccpNotes")}
-              />
-              <button className="icon-button" type="button" onClick={() => removeHaccpProfile(idx)} title={t(lang, "form.remove")}>
-                x
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="divider" />
-
-      <div className="section-header">
-        <h3>{t(lang, "form.storageProfiles")}</h3>
-        <div className="section-actions">
-          <button className="btn btn-ghost" type="button" onClick={() => setShowAdvancedStorage((prev) => !prev)}>
-            {showAdvancedStorage ? t(lang, "form.showBasic") : t(lang, "form.showAdvanced")}
-          </button>
-          <button className="btn btn-ghost" type="button" onClick={addStorageProfile}>
-            {t(lang, "form.addStorageProfile")}
-          </button>
-        </div>
-      </div>
-
-      <div className="list">
-        {(fiche.storageProfiles ?? []).map((profile, idx) => (
-          <div key={idx} className="ingredient-card haccp-card">
-            <div className="grid-row haccp-grid">
-              <input
-                className="input"
-                value={profile.id}
-                onChange={(e) =>
-                  set({ storageProfiles: updateStorageProfile(fiche.storageProfiles ?? [], idx, { id: e.target.value }) })
-                }
-                placeholder={t(lang, "form.storageId")}
-              />
-              <input
-                className="input"
-                value={profile.mode}
-                onChange={(e) =>
-                  set({ storageProfiles: updateStorageProfile(fiche.storageProfiles ?? [], idx, { mode: e.target.value }) })
-                }
-                placeholder={t(lang, "form.storageMode")}
-              />
-              <input
-                className="input"
-                value={profile.tempMinC}
-                onChange={(e) =>
-                  set({ storageProfiles: updateStorageProfile(fiche.storageProfiles ?? [], idx, { tempMinC: e.target.value }) })
-                }
-                placeholder={t(lang, "form.haccpTempMin")}
-              />
-              <input
-                className="input"
-                value={profile.tempMaxC}
-                onChange={(e) =>
-                  set({ storageProfiles: updateStorageProfile(fiche.storageProfiles ?? [], idx, { tempMaxC: e.target.value }) })
-                }
-                placeholder={t(lang, "form.haccpTempMax")}
-              />
-              <input
-                className="input"
-                value={profile.shelfLifeValue}
-                onChange={(e) =>
-                  set({
-                    storageProfiles: updateStorageProfile(fiche.storageProfiles ?? [], idx, { shelfLifeValue: e.target.value }),
-                  })
-                }
-                placeholder={t(lang, "form.haccpShelfLifeValue")}
-              />
-              <select
-                className="input"
-                value={profile.shelfLifeUnit}
-                onChange={(e) =>
-                  set({
-                    storageProfiles: updateStorageProfile(fiche.storageProfiles ?? [], idx, {
-                      shelfLifeUnit: e.target.value as StorageProfile["shelfLifeUnit"],
-                    }),
-                  })
-                }
-              >
-                <option value="">{t(lang, "form.haccpShelfLifeUnit")}</option>
-                <option value="hours">{t(lang, "form.haccpUnit.hours")}</option>
-                <option value="days">{t(lang, "form.haccpUnit.days")}</option>
-                <option value="months">{t(lang, "form.haccpUnit.months")}</option>
-              </select>
-              <select
-                className="input"
-                value={profile.dlcType}
-                onChange={(e) =>
-                  set({
-                    storageProfiles: updateStorageProfile(fiche.storageProfiles ?? [], idx, {
-                      dlcType: e.target.value as StorageProfile["dlcType"],
-                    }),
-                  })
-                }
-              >
-                <option value="">{t(lang, "form.haccpDlcType")}</option>
-                <option value="DLC">DLC</option>
-                <option value="DDM">DDM</option>
-              </select>
-              <select
-                className="input"
-                value={profile.startPoint}
-                onChange={(e) =>
-                  set({
-                    storageProfiles: updateStorageProfile(fiche.storageProfiles ?? [], idx, {
-                      startPoint: e.target.value as StorageProfile["startPoint"],
-                    }),
-                  })
-                }
-              >
-                <option value="">{t(lang, "form.haccpStartPoint")}</option>
-                <option value="production_date">{t(lang, "form.haccpStart.production_date")}</option>
-                <option value="cooling_end">{t(lang, "form.haccpStart.cooling_end")}</option>
-                <option value="opening_date">{t(lang, "form.haccpStart.opening_date")}</option>
-                <option value="thaw_date">{t(lang, "form.haccpStart.thaw_date")}</option>
-                <option value="receipt_date">{t(lang, "form.haccpStart.receipt_date")}</option>
-                <option value="freezing_date">{t(lang, "form.haccpStart.freezing_date")}</option>
-              </select>
-            </div>
-            {showAdvancedStorage ? (
-              <div className="grid-row haccp-grid">
-                <input
-                  className="input"
-                  value={(profile.allowedTransformations ?? []).join(", ")}
-                  onChange={(e) =>
-                    set({
-                      storageProfiles: updateStorageProfile(fiche.storageProfiles ?? [], idx, {
-                        allowedTransformations: e.target.value
-                          .split(",")
-                          .map((s) => s.trim())
-                          .filter(Boolean),
-                      }),
-                    })
-                  }
-                  placeholder={t(lang, "form.storageTransforms")}
-                />
-                <select
-                  className="input"
-                  value={profile.source}
-                  onChange={(e) =>
-                    set({
-                      storageProfiles: updateStorageProfile(fiche.storageProfiles ?? [], idx, {
-                        source: e.target.value as StorageProfile["source"],
-                      }),
-                    })
-                  }
-                >
-                  <option value="">{t(lang, "form.storageSource")}</option>
-                  <option value="chef_defined">chef_defined</option>
-                  <option value="imported">imported</option>
-                  <option value="ai_suggested">ai_suggested</option>
-                </select>
-              </div>
-            ) : null}
-            <div className="grid-row haccp-grid-note">
-              <textarea
-                className="input textarea"
-                value={profile.notes}
-                onChange={(e) =>
-                  set({ storageProfiles: updateStorageProfile(fiche.storageProfiles ?? [], idx, { notes: e.target.value }) })
-                }
-                placeholder={t(lang, "form.haccpNotes")}
-              />
-              <button className="icon-button" type="button" onClick={() => removeStorageProfile(idx)} title={t(lang, "form.remove")}>
-                x
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="divider" />
-
-      <div className="section-header">
-        <h3>{t(lang, "form.labelHints")}</h3>
-        <div className="section-actions">
-          <button className="btn btn-ghost" type="button" onClick={() => setShowAdvancedLabel((prev) => !prev)}>
-            {showAdvancedLabel ? t(lang, "form.showBasic") : t(lang, "form.showAdvanced")}
-          </button>
-        </div>
-      </div>
-      <div className="grid-row haccp-grid">
-        <select
-          className="input"
-          value={labelHints.labelType}
-          onChange={(e) => set({ labelHints: { ...labelHints, labelType: e.target.value as typeof labelHints.labelType } })}
-        >
-          <option value="">{t(lang, "form.labelType")}</option>
-          <option value="RAW_MATERIAL">RAW_MATERIAL</option>
-          <option value="PREPARATION">PREPARATION</option>
-          <option value="TRANSFORMATION">TRANSFORMATION</option>
-          <option value="OPENED_PRODUCT">OPENED_PRODUCT</option>
-        </select>
-        <input
-          className="input"
-          value={labelHints.displayName}
-          onChange={(e) => set({ labelHints: { ...labelHints, displayName: e.target.value } })}
-          placeholder={t(lang, "form.labelDisplayName")}
-        />
-        <input
-          className="input"
-          value={labelHints.legalName}
-          onChange={(e) => set({ labelHints: { ...labelHints, legalName: e.target.value } })}
-          placeholder={t(lang, "form.labelLegalName")}
-        />
-        <select
-          className="input"
-          value={labelHints.allergenDisplayMode}
-          onChange={(e) =>
-            set({ labelHints: { ...labelHints, allergenDisplayMode: e.target.value as typeof labelHints.allergenDisplayMode } })
-          }
-        >
-          <option value="">{t(lang, "form.labelAllergenMode")}</option>
-          <option value="auto">auto</option>
-          <option value="manual">manual</option>
-          <option value="hide">hide</option>
-        </select>
-        <input
-          className="input"
-          value={labelHints.allergenManualText}
-          onChange={(e) => set({ labelHints: { ...labelHints, allergenManualText: e.target.value } })}
-          placeholder={t(lang, "form.labelAllergenManual")}
-        />
-        <input
-          className="input"
-          value={labelHints.defaultStorageProfileId}
-          onChange={(e) => set({ labelHints: { ...labelHints, defaultStorageProfileId: e.target.value } })}
-          placeholder={t(lang, "form.labelDefaultStorage")}
-        />
-        <select
-          className="input"
-          value={labelHints.qrTarget}
-          onChange={(e) => set({ labelHints: { ...labelHints, qrTarget: e.target.value as typeof labelHints.qrTarget } })}
-        >
-          <option value="">{t(lang, "form.labelQrTarget")}</option>
-          <option value="lot">lot</option>
-          <option value="fiche">fiche</option>
-          <option value="none">none</option>
-        </select>
-      </div>
-      {showAdvancedLabel ? (
-        <div className="grid-row haccp-grid">
-          <input
-            className="input"
-            value={labelHints.productionLabel}
-            onChange={(e) => set({ labelHints: { ...labelHints, productionLabel: e.target.value } })}
-            placeholder={t(lang, "form.labelProduction")}
-          />
-          <input
-            className="input"
-            value={labelHints.dlcLabel}
-            onChange={(e) => set({ labelHints: { ...labelHints, dlcLabel: e.target.value } })}
-            placeholder={t(lang, "form.labelDlc")}
-          />
-          <input
-            className="input"
-            value={labelHints.templateHint}
-            onChange={(e) => set({ labelHints: { ...labelHints, templateHint: e.target.value } })}
-            placeholder={t(lang, "form.labelTemplate")}
-          />
-        </div>
-      ) : null}
-      <div className="grid-row grid-single">
-        <label className="field-checkbox">
-          <input
-            type="checkbox"
-            checked={labelHints.showInternalLot}
-            onChange={(e) => set({ labelHints: { ...labelHints, showInternalLot: e.target.checked } })}
-          />
-          <span>{t(lang, "form.labelShowInternalLot")}</span>
-        </label>
-        <label className="field-checkbox">
-          <input
-            type="checkbox"
-            checked={labelHints.showSupplierLot}
-            onChange={(e) => set({ labelHints: { ...labelHints, showSupplierLot: e.target.checked } })}
-          />
-          <span>{t(lang, "form.labelShowSupplierLot")}</span>
-        </label>
-        <label className="field-checkbox">
-          <input
-            type="checkbox"
-            checked={labelHints.showTempRange}
-            onChange={(e) => set({ labelHints: { ...labelHints, showTempRange: e.target.checked } })}
-          />
-          <span>{t(lang, "form.labelShowTempRange")}</span>
-        </label>
-      </div>
+      <FoodSafetySection
+        key={fiche.id}
+        fiche={fiche}
+        lang={lang}
+        canValidate={canValidate}
+        busy={validating}
+        onChange={(foodSafety) => set({ foodSafety })}
+        onValidate={onValidate}
+      />
 
       <div className="divider" />
 

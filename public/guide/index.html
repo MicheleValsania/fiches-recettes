@@ -32,7 +32,7 @@
   </header>
 
   <h1>Guide d'utilisation</h1>
-  <p class="updated">Dernière mise à jour : 10 décembre 2026</p>
+  <p class="updated">Dernière mise à jour : 26 décembre 2026</p>
 
   <div class="downloads no-ai">
     <button type="button" id="print-guide">Télécharger en PDF</button>
@@ -59,6 +59,7 @@
       <li><a href="#fournisseurs">Fournisseurs et produits</a></li>
       <li><a href="#unites">La règle des unités</a></li>
       <li><a href="#fiche">Écrire une fiche</a></li>
+      <li><a href="#hygiene">Hygiène et conservation</a></li>
       <li><a href="#parametres">Catégories et points de vente</a></li>
       <li><a href="#food-cost">Lire le food cost</a></li>
       <li><a href="#export">Imprimer et exporter</a></li>
@@ -249,9 +250,9 @@ Primeur;Citron jaune;;3,80;kg;3,80;kg</pre>
     un fond) : la sous-recette est alors comptée au litre. Sans rendement, elle est comptée à la portion.
   </p>
   <p>
-    <strong>Le reste de la fiche</strong> : procédure (une étape par case), matériel, allergènes,
-    profils HACCP et de conservation, suggestions pour l'étiquette, notes. Ces champs n'entrent pas
-    dans le calcul.
+    <strong>Le reste de la fiche</strong> : procédure (une étape par case), matériel, allergènes (les
+    14 allergènes à déclarer, à cocher), <a href="#hygiene">hygiène et conservation</a>, notes. Ces champs
+    n'entrent pas dans le calcul.
   </p>
   <p>
     <strong>Enregistrer.</strong> Le bouton <strong>Enregistrer</strong> écrit la fiche dans votre
@@ -264,6 +265,49 @@ Primeur;Citron jaune;;3,80;kg;3,80;kg</pre>
     la supprimer. Le bouton <strong>Archives</strong> les affiche ; <strong>Restaurer</strong> la remet
     dans la bibliothèque. Une fiche archivée utilisée comme sous-recette garde son coût dans les plats
     qui l'utilisent ; l'application les nomme au moment de l'archivage.
+  </p>
+
+  <h2 id="hygiene">Hygiène et conservation</h2>
+  <p>
+    Cette partie de la fiche dit à l'équipe ce qu'il faut respecter à chaque fois : les étapes à contrôler
+    et la durée de conservation. Les relevés du jour (températures, lots, dates) n'y entrent pas.
+  </p>
+  <ol>
+    <li><strong>Quand est-ce servi ?</strong> « Tout de suite » pour un plat fait à la commande ou pour le
+      service en cours ; « Préparé à l'avance » s'il est gardé au froid, sous vide ou congelé.</li>
+    <li><strong>Quelles étapes sont à contrôler ?</strong> Cochez seulement celles de la recette. Chaque
+      contrôle propose comment vérifier et quoi faire sinon ; ces deux phrases se modifient. Un contrôle
+      complet tient sur une ligne : touchez-le pour le rouvrir.</li>
+    <li><strong>Combien de temps se garde-t-il ?</strong> Une ligne par façon de conserver, avec l'origine
+      de la durée. Tant qu'elle est « Pas encore validée », la fiche reste à vérifier.</li>
+  </ol>
+  <p>Deux exemples, avec des valeurs à remplacer par les vôtres :</p>
+  <table>
+    <thead><tr><th>Fiche</th><th>Servi</th><th>Contrôles</th><th>Conservation</th></tr></thead>
+    <tbody>
+      <tr><td>Pizza Margherita</td><td>Tout de suite</td><td>Aucun</td><td>Aucune</td></tr>
+      <tr><td>Tajine d'agneau</td><td>Préparé à l'avance</td><td>Cuisson, refroidissement, mise sous vide, réchauffage</td><td>Sous vide, 3 °C maximum, durée à faire valider</td></tr>
+    </tbody>
+  </table>
+  <p>
+    <strong>Cuisson.</strong> La température demandée est celle du centre du produit, mesurée à la sonde, pas
+    celle du four ou du bain. Pour une cuisson sous vide, indiquez aussi la température du bain et
+    l'épaisseur maximum : le même temps ne suffit pas à une pièce plus épaisse.
+  </p>
+  <p>
+    <strong>Repère GBPH.</strong> Certaines valeurs viennent du guide de bonnes pratiques d'hygiène
+    « Restaurateur » (2015), par exemple moins de 6 °C à cœur en 2 h pour le refroidissement. Vous pouvez les
+    changer ; si votre réglage est moins strict, l'application demande pourquoi.
+  </p>
+  <p>
+    <strong>Valider la fiche.</strong> Quand rien ne manque, le propriétaire ou un administrateur valide : son
+    nom et la date restent sur la fiche. Si les ingrédients, les étapes, les allergènes ou les contrôles
+    changent, elle redevient « à vérifier ». Un changement de prix ou de fournisseur n'y touche pas. Un
+    changement dans une sous-recette n'est pas signalé : relisez aussi les plats qui l'utilisent.
+  </p>
+  <p>
+    L'application aide à écrire vos consignes ; elle ne certifie pas votre conformité. Les valeurs, les
+    durées et les allergènes restent sous votre responsabilité.
   </p>
 
   <h2 id="parametres">Catégories et points de vente</h2>
@@ -429,7 +473,10 @@ une étape par élément de « steps ».</pre>
   <ul>
     <li>Pas de conversion entre poids et volume (pas de densité par produit).</li>
     <li>Un compte n'ouvre qu'un seul établissement : il faut une adresse e-mail par établissement.</li>
-    <li>Les allergènes sont saisis à la main sur chaque fiche ; ils ne sont pas déduits des produits.</li>
+    <li>Les allergènes sont cochés à la main sur chaque fiche ; ils ne sont déduits ni des produits, ni des
+      sous-recettes.</li>
+    <li>Pas d'étiquettes : la durée de conservation est écrite sur la fiche, mais rien n'est imprimé pour les
+      bacs.</li>
     <li>Pas de suivi des stocks, des commandes ni des ventes.</li>
   </ul>
 

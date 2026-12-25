@@ -38,12 +38,12 @@ test("sur téléphone, éditeur, aperçu et pages tiennent dans la largeur de l'
   await page.getByPlaceholder("Ex: Risotto aux champignons").fill("Poke Bowl Riz, Gravlax & Pamplemousse");
   await page.getByPlaceholder("Ingredient (texte recette)").first().fill("riz de camargue pilaff");
   await page.getByPlaceholder("Quantite").first().fill("120 g");
-  // Ouvre les sections avancées (HACCP, conservation, étiquette), les plus larges.
-  await page.evaluate(() =>
-    document.querySelectorAll<HTMLButtonElement>(".editor button").forEach((button) => {
-      if (button.textContent?.includes("Afficher avance")) button.click();
-    })
-  );
+  // Hygiène et conservation, tout ouvert : la partie la plus longue de la fiche.
+  const hygiene = page.getByTestId("food-safety");
+  await hygiene.getByRole("button", { name: /Préparé à l'avance/ }).click();
+  for (const name of ["Cuisson", "Refroidissement", "Mise sous vide", "Réchauffage", "Poisson cru ou mariné"]) {
+    await hygiene.getByRole("button", { name, exact: true }).click();
+  }
   expect(await overflowing(page)).toEqual({ page: 0, items: [] });
 
   // L'en-tête ne reste plus collé en haut de l'écran.

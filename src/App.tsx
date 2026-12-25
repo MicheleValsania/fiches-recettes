@@ -4,6 +4,7 @@ import "./App.css";
 import "./print.css";
 
 import type { FicheTechnique, IngredientLine } from "./types/fiche";
+import { normalizeFoodSafety, safetyFingerprint } from "./utils/foodSafety";
 import FicheForm from "./components/FicheForm";
 import FichePreview from "./components/FichePreview";
 import AuthPortal from "./components/AuthPortal";
@@ -49,6 +50,8 @@ import {
   setFicheArchived,
   loadFicheFromDb,
   saveFicheToDb,
+  validateFiche,
+  ApiError,
   type FicheListItem,
   getSettings,
   type Settings,
@@ -91,23 +94,6 @@ function newFiche(): FicheTechnique {
     equipment: [],
     ingredients: [{ name: "", qty: "", note: "" }],
     steps: [""],
-    haccpProfiles: [],
-    storageProfiles: [],
-    labelHints: {
-      labelType: "",
-      displayName: "",
-      legalName: "",
-      allergenDisplayMode: "",
-      allergenManualText: "",
-      productionLabel: "",
-      dlcLabel: "",
-      showInternalLot: false,
-      showSupplierLot: false,
-      showTempRange: false,
-      defaultStorageProfileId: "",
-      qrTarget: "",
-      templateHint: "",
-    },
     notes: "",
     createdAt: now,
     updatedAt: now,
@@ -151,6 +137,9 @@ function importedFicheAsCopy(value: unknown): FicheTechnique {
     ...imported,
     id: fresh.id,
     ingredients,
+    foodSafety: normalizeFoodSafety(imported.foodSafety),
+    // Une copie importée n'est jamais « validée » : quelqu'un doit la relire ici.
+    validation: undefined,
     createdAt: now,
     updatedAt: now,
   };
@@ -508,6 +497,24 @@ export default function App() {
       completeOnboardingStep("fiche");
     } catch {
       setDbStatus(t(lang, "status.dbServerError"));
+    } finally {
+      setDbBusy(false);
+    }
+  }
+
+  /** Enregistre puis valide exactement ce qui est à l'écran ; l'API refuse si la fiche a changé ailleurs. */
+  async function onValidateFiche() {
+    try {
+      setDbBusy(true);
+      await saveFicheToDb(fiche);
+      const validation = await validateFiche(fiche.id, safetyFingerprint(fiche));
+      setFiche((prev) => (prev.id === fiche.id ? { ...prev, validation } : prev));
+      lastDbSnapshotRef.current = JSON.stringify({ ...fiche, validation });
+      setDbStatus(t(lang, "status.ficheValidated"));
+      completeOnboardingStep("fiche");
+    } catch (error) {
+      const conflict = error instanceof ApiError && error.code === "conflict";
+      setDbStatus(t(lang, conflict ? "status.ficheValidateConflict" : "status.ficheValidateError"));
     } finally {
       setDbBusy(false);
     }
@@ -1210,23 +1217,7 @@ export default function App() {
     if (data.title.trim() || data.category?.trim() || data.notes?.trim()) return true;
     if (data.ingredients.some((ing) => ing.name.trim() || ing.qty.trim() || ing.note?.trim())) return true;
     if (data.steps.some((step) => step.trim())) return true;
-    if (data.haccpProfiles?.some((p) => p.process || p.packaging || p.notes || p.shelfLifeValue || p.tempMaxC || p.tempMinC))
-      return true;
-    if (data.storageProfiles?.some((p) => p.mode || p.notes || p.shelfLifeValue || p.tempMinC || p.tempMaxC)) return true;
-    if (
-      data.labelHints &&
-      (data.labelHints.labelType ||
-        data.labelHints.displayName ||
-        data.labelHints.legalName ||
-        data.labelHints.allergenDisplayMode ||
-        data.labelHints.allergenManualText ||
-        data.labelHints.productionLabel ||
-        data.labelHints.dlcLabel ||
-        data.labelHints.defaultStorageProfileId ||
-        data.labelHints.qrTarget ||
-        data.labelHints.templateHint)
-    )
-      return true;
+    if (data.foodSafety?.service || data.foodSafety?.controls?.length) return true;
     if (data.allergens.some((al) => al.trim())) return true;
     if (data.equipment.some((eq) => eq.trim())) return true;
     return false;
@@ -1480,6 +1471,9 @@ export default function App() {
                 onPriceIndexRefresh={(ingredients) => rebuildPriceIndex(ingredients ?? fiche.ingredients)}
                 subRecipeCosts={subRecipeCosts}
                 onCatalogCreated={onCatalogCreated}
+                canValidate={Boolean(tenantSettings?.canManage)}
+                validating={dbBusy}
+                onValidate={() => void onValidateFiche()}
               />
             </section>
 

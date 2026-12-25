@@ -29,9 +29,9 @@ Entity: `FicheTechnique`
 - `id`, `title`, `category`, `portions`
 - `ingredients[]`: `name`, `displayName`, `qty`, `note`, `supplier`, `supplierId`, `supplierProductId`, `unitPrice`, `unitPriceUnit`
 - `allergens[]`
-- `haccpProfiles[]`
-- `storageProfiles[]`
-- `labelHints`
+- `foodSafety`: `service`, `controls[]`, `storage[]` (hygiene and storage rules)
+- `validation`: `validatedAt`, `validatedBy`, `fingerprint` (written by the API only)
+- `haccpProfiles[]`, `storageProfiles[]`, `labelHints`: legacy, unreviewed; do not read them
 - `createdAt`, `updatedAt`
 
 ## Supplier/product model
@@ -79,9 +79,10 @@ Important fiche-level fields in export:
 - `ingredients[].supplier_product_id`
 - `ingredients[].unit_price_value`
 - `ingredients[].unit_price_unit`
-- `haccp_profiles`
-- `storage_profiles`
-- `label_hints`
+- `storage_profiles`: built from `foodSafety.storage` only
+- `food_safety`: controls and the origin of each shelf life (`pending` = not validated yet)
+- `review_status`: `to_review`, `changed` or `validated`; use a shelf life only when `validated`
+- `haccp_profiles` is always empty and `label_hints` always null (labels are managed in CookOps)
 
 ## Data quality rules
 - Use UTC ISO timestamps.

@@ -15,6 +15,7 @@ import {
 } from "./prices.js";
 import { seedExample } from "./exampleData.js";
 import { MANAGER_ROLES, createSitesForCategories, ensureCategorySchema, registerCategoryRoutes } from "./categories.js";
+import { ficheDataForSave, registerFicheValidationRoutes } from "./ficheValidation.js";
 import { registerMergeRoutes } from "./merge.js";
 // Les modules partagés avec l'application (src/utils/*.ts) sont importés tels quels :
 // Node ≥ 22.18 efface les types à la volée (package.json → engines). Avec un Node plus ancien,
@@ -786,6 +787,7 @@ registerCostingRoutes({ route, pool, tenantId });
 registerPlanningRoutes({ route, pool, tenantId });
 
 registerCategoryRoutes({ route, pool, tenantId });
+registerFicheValidationRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES });
 registerMergeRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES });
 registerAuditRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES });
 registerMemberRoutes({ route, pool, tenantId, emailService });
@@ -846,8 +848,14 @@ route("post", "/api/fiches", async (req, res) => {
   const updatedAt = fiche.updatedAt || now;
   const title = fiche.title || "";
 
-  const { rows } = await pool.query(
-    `
+  // La validation « Hygiène et conservation » vient de la base, jamais du client (server/ficheValidation.js).
+  const { rows } = await withTransaction(async (client) => {
+    const previous = await client.query("SELECT data FROM fiches WHERE id = $1 AND tenant_id = $2 FOR UPDATE", [
+      fiche.id,
+      tenantId(req),
+    ]);
+    return client.query(
+      `
     INSERT INTO fiches (id, tenant_id, title, data, created_at, updated_at)
     VALUES ($1, $2, $3, $4, $5, $6)
     ON CONFLICT (id) DO UPDATE SET
@@ -857,8 +865,9 @@ route("post", "/api/fiches", async (req, res) => {
     WHERE fiches.tenant_id = EXCLUDED.tenant_id
     RETURNING id;
   `,
-    [fiche.id, tenantId(req), title, fiche, createdAt, updatedAt]
-  );
+      [fiche.id, tenantId(req), title, ficheDataForSave(fiche, previous.rows[0]?.data), createdAt, updatedAt]
+    );
+  });
 
   if (!rows[0]) return res.status(409).json({ error: "ID belongs to another tenant" });
 

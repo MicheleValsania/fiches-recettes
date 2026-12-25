@@ -1,6 +1,6 @@
 # Stato attuale di Fiches Recettes
 
-Ultimo aggiornamento: 11 dicembre 2026 · Branch: `main` (fino alla PR #48)
+Ultimo aggiornamento: 26 dicembre 2026 · Branch: `main`
 
 Fotografia di ciò che è in produzione oggi. Si aggiorna **con ogni PR** che cambia una funzione, un limite o un requisito. Come si opera: [`01_OPERATIONS_RUNBOOK.md`](01_OPERATIONS_RUNBOOK.md). Endpoint: [`API.md`](API.md).
 
@@ -16,7 +16,8 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 ## Funzioni
 
 **Fiche**
-- Editor: ingredienti, procedimento, categorie, attrezzatura, allergeni (a mano), conservazione, HACCP, suggerimenti d'etichetta.
+- Editor: ingredienti, procedimento, categorie, attrezzatura, allergeni (i 14 obbligatori, da spuntare), note.
+- **Igiene e conservazione**: servizio immediato o anticipato, controlli per fase (valore, verifica, azione), durata con origine; validazione da owner/admin, che decade se cambiano ingredienti, fasi, allergeni o controlli. Riferimenti proposti dal GBPH Restaurateur 2015, modificabili. I vecchi blocchi (`haccpProfiles`, `storageProfiles`, `labelHints`) restano in base, non più mostrati né esportati.
 - Sotto-ricette (`subFicheId`, resa `batchYieldQty/Unit`, cicli e profondità > 5 segnalati), rese per ingrediente (`yieldPct`), righe « non chiffré » (`notCosted`).
 - Food cost per riga, totale e porzione, con il motivo di ogni riga senza costo; prezzo di vendita TTC, IVA, food cost %, margine, coefficiente.
 - Lo stesso calcolo è esposto dall'API (`GET /api/fiches/:id/costing`, `POST /api/costing/preview`), con test di parità con l'anteprima.
@@ -74,6 +75,7 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 - Migrazioni versionate.
 
 **Prodotto**
+- Una modifica in una sotto-ricetta (allergeni compresi) non fa decadere la validazione dei piatti che la usano.
 - Allergeni non dedotti dai prodotti; nessuna conversione peso ↔ volume (densità).
 - Nessuna gestione di stock, ordini o vendite (fuori perimetro: [`00_PRODUCT_SCOPE.md`](00_PRODUCT_SCOPE.md)).
 

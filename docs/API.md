@@ -54,7 +54,8 @@ Base: `https://fiches-recettes-backend-production.up.railway.app/api` in produzi
 |---|---|---|---|
 | GET | `/fiches` | tutti | attive; `?archived=only` o `?archived=include` |
 | GET | `/fiches/:id` | tutti | anche archiviate (per le sotto-ricette) |
-| POST | `/fiches` | editor+ | upsert per `id` |
+| POST | `/fiches` | editor+ | upsert per `id`; `foodSafety` riletto campo per campo; `validation` inviata dal client ignorata |
+| POST | `/fiches/:id/validate` | owner, admin | `{ fingerprint }` (`safetyFingerprint`, `src/utils/foodSafety.ts`) → `{ validation }`; 409 `conflict` se il contenuto salvato è diverso, 400 `validation_error` con `details.issues`; mai via MCP; registro |
 | DELETE | `/fiches/:id` | editor+ | registro |
 | PATCH | `/fiches/:id/archive` | editor+ | `{ archived }`; risponde `usedBy`; registro |
 | GET | `/fiches/:id/costing` | tutti | food cost, contratto sotto |
