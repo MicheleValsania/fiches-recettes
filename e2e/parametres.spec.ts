@@ -27,3 +27,15 @@ test("renommer une catégorie dans Paramètres met à jour ses fiches", async ({
   const fiche = await api<{ category: string }>(`/fiches/${id}`, { token: account.token });
   expect(fiche.category).toBe("Entrées froides");
 });
+
+test("« Paramètres » apparaît même si la première lecture des réglages échoue", async ({ page }) => {
+  const account = await registerAccount("Réseau instable");
+  await setupCategories(account, [{ template: "restaurant" }]);
+  let blocked = true;
+  await page.route("**/api/settings", (route) => (blocked ? route.abort() : route.continue()));
+  await openApp(page, account);
+  const settings = page.getByRole("button", { name: "Paramètres", exact: true });
+  await expect(settings).toHaveCount(0);
+  blocked = false;
+  await expect(settings).toBeVisible({ timeout: 15_000 });
+});

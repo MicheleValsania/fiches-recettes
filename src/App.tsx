@@ -383,14 +383,33 @@ export default function App() {
       setTenantSettings(null);
       return;
     }
+    // Sans ces réglages, ni « Paramètres » ni validation : après un échec (réseau du téléphone), on réessaie,
+    // de plus en plus rarement, et dès que l'on revient sur l'onglet.
     let active = true;
-    getSettings()
-      .then((settings) => {
-        if (active) setTenantSettings(settings);
-      })
-      .catch(() => undefined);
+    let loaded = false;
+    let timer = 0;
+    let delay = 2000;
+    const load = () => {
+      window.clearTimeout(timer);
+      if (loaded) return;
+      getSettings()
+        .then((settings) => {
+          loaded = true;
+          if (active) setTenantSettings(settings);
+        })
+        .catch(() => {
+          if (!active) return;
+          window.clearTimeout(timer);
+          timer = window.setTimeout(load, delay);
+          delay = Math.min(delay * 2, 60_000);
+        });
+    };
+    load();
+    window.addEventListener("focus", load);
     return () => {
       active = false;
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", load);
     };
   }, [apiSession?.tenant.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
