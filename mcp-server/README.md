@@ -1,4 +1,4 @@
-# Serveur MCP de Fiches Recettes — v0 (lecture seule, 0.2.0)
+# Serveur MCP de Fiches Recettes — lecture et propositions (0.3.0)
 
 Référence : *Spécification MCP v1.3* (§1–3, §6.1, §8, §9). Usage interne en cuisine avant toute ouverture aux clients.
 
@@ -22,12 +22,12 @@ Toute mise à jour du SDK ou du protocole : PR dédiée, avec le test d'intégra
 - **Limite** de requêtes par jeton : `MCP_RATE_LIMIT_PER_MINUTE` (60 par défaut) → 429.
 - **Origin** : une requête qui porte un en-tête `Origin` est refusée (403), sauf origine listée dans `MCP_ALLOWED_ORIGINS`.
 
-## Outils v0
+## Outils de lecture
 
 | Outil | Entrée | Sortie |
 |---|---|---|
 | `list_fiches` | `query?`, `category?`, `archived?` (`exclude` par défaut), `limit?` | id, titre, catégorie, mise à jour, archivée |
-| `get_fiche` | `fiche_id` | fiche + contrat de food cost (§7) |
+| `get_fiche` | `fiche_id` | fiche, contrat de food cost (§7) et `review` (`status`, `issues[]`) ; anciens blocs HACCP, conservation et étiquettes non transmis |
 | `list_suppliers` | `query?`, `limit?` | id, nom |
 | `list_products` | `supplier_id?`, `query?`, `limit?` | id, nom, fournisseur, code, prix HT, unité, prix d'origine (`GET /api/products`, un seul appel) |
 | `get_price_history` | `product_id` | variations (date, prix avant/après, %, source) ; produit inconnu → `not_found` |
@@ -38,6 +38,19 @@ Toutes : `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`,
 Erreur d'outil : `isError: true` et le format unique `{ ok: false, code, message, retryable }`.
 
 Les 7 outils de la v0 (§6.1) sont présents. Les deux calculs sont faits par Express avec les modules de l'application (`src/utils/ficheCostReport.ts`, `src/utils/orderList.ts`) : ce serveur ne calcule rien. Raisons de `unresolved` : `fiche_not_found`, `no_portions`, `not_linked`, `no_qty`, `ambiguous_qty`, `unit_mismatch`, `product_without_unit`, `sub_recipe_not_found`, `sub_recipe_no_yield`, `sub_recipe_cycle`, `sub_recipe_depth`.
+
+## Outils de proposition (jeton « Lecture + propositions »)
+
+| Outil | Entrée | Sortie |
+|---|---|---|
+| `propose_update_fiche` | `fiche_id`, `reason`, `changes` | proposition : avant/après, `issues_after`, `expires_at` (7 jours), `approval_url` |
+| `list_proposals` | – | propositions en attente de la personne |
+| `get_proposal` | `proposal_id` | état et contenu |
+
+`propose_update_fiche` : `readOnlyHint: false`, `destructiveHint: false` ; les deux autres sont en lecture seule. Avec un jeton « Lecture », ces outils ne sont pas annoncés.
+Une personne approuve dans Fiches › *Propositions*. Aucun outil n'approuve, ne refuse ni ne valide ; Express refuse aussi ces routes. Règles, champs et erreurs : [`docs/API.md`](../docs/API.md).
+
+**Ordre de déploiement** : l'API avant ce service (`get_fiche` lit `/fiches/:id/review`).
 
 ## Variables (service Railway `fiches-mcp`)
 

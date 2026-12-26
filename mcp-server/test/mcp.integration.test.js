@@ -116,6 +116,8 @@ test("read tools over MCP: annotations, data of one establishment only, costing 
   assert.equal(fiche.data.costing.food_cost.complete, false);
   assert.equal(fiche.data.costing.margin.food_cost_pct, null);
   assert.equal(fiche.data.fiche.title, "Panna cotta A");
+  assert.equal(fiche.data.review.status, "to_review");
+  assert.deepEqual(fiche.data.review.issues, [{ code: "service" }]);
 
   // Autre établissement : not_found, jamais forbidden.
   const foreign = await call(client, "get_fiche", { fiche_id: seededB.ficheId });
@@ -162,6 +164,51 @@ test("read tools over MCP: annotations, data of one establishment only, costing 
   assert.deepEqual(order.data.unresolved.map((line) => [line.ingredient, line.reason]), [["Vanille", "not_linked"]]);
   const foreignOrder = await call(client, "build_order_list", { lines: [{ fiche_id: seededB.ficheId, portions: 4 }] });
   assert.deepEqual(foreignOrder.data.unresolved.map((line) => line.reason), ["fiche_not_found"]);
+});
+
+test("proposal tools: only with the propose scope, nothing is written, a person decides", options, async (t) => {
+  const { baseUrl, mcpUrl } = await startStack(t);
+  const a = await registerTenant(baseUrl, { email: "mcp-prop@example.test", organizationName: "MCP Prop" });
+  const b = await registerTenant(baseUrl, { email: "mcp-prop-b@example.test", organizationName: "MCP Prop B" });
+  const { ficheId } = await seed(baseUrl, a.token, "P");
+  const foreign = await seed(baseUrl, b.token, "Q");
+  const before = (await request(baseUrl, `/api/fiches/${ficheId}`, { token: a.token })).payload;
+  await request(baseUrl, "/api/fiches", { method: "POST", token: a.token, body: { ...before, storageProfiles: [{ id: "ancien" }] } });
+  const client = await connect(t, mcpUrl, (await personalToken(baseUrl, a.token, { name: "Claude", scopes: ["read", "propose"] })).token);
+
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), [...EXPECTED_TOOLS, "get_proposal", "list_proposals", "propose_update_fiche"].sort());
+  const propose = tools.find((tool) => tool.name === "propose_update_fiche");
+  assert.deepEqual(propose.annotations, { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
+  assert.match(client.getInstructions(), /approuve dans Fiches/);
+  assert.equal((await call(client, "get_fiche", { fiche_id: ficheId })).data.fiche.storageProfiles, undefined);
+
+  const changes = {
+    ingredients: [{ from: 1, qty: "2 pc" }, { from: 0 }],
+    allergens: ["Lait"],
+    foodSafety: { service: "advance", controls: [{ type: "cooling", tempC: "6", time: "2" }], storage: [{ mode: "FRESH", tempMaxC: "3", unit: "days", source: "pending" }] },
+  };
+  const created = await call(client, "propose_update_fiche", { fiche_id: ficheId, reason: "Compléter l'hygiène", changes });
+  assert.equal(created.isError, undefined, JSON.stringify(created.data));
+  assert.equal(created.data.status, "pending");
+  assert.deepEqual(created.data.issues_after.map((issue) => issue.code), ["storage_duration", "storage_pending"]);
+  const listed = await call(client, "list_proposals");
+  assert.deepEqual(listed.data.proposals.map((item) => [item.proposal_id, item.status]), [[created.data.proposal_id, "pending"]]);
+  assert.deepEqual((await request(baseUrl, `/api/fiches/${ficheId}`, { token: a.token })).payload.allergens, []);
+
+  // Champ interdit : refusé par le schéma. Allergène inconnu : refusé par l'API, avec l'endroit.
+  assert.equal((await client.callTool({ name: "propose_update_fiche", arguments: { fiche_id: ficheId, reason: "x", changes: { sellingPriceTtc: 1 } } })).isError, true);
+  const unknown = await call(client, "propose_update_fiche", { fiche_id: ficheId, reason: "x", changes: { allergens: ["Tomate"] } });
+  assert.equal(unknown.data.details.problems[0].field, "allergens[0]");
+  assert.equal((await call(client, "propose_update_fiche", { fiche_id: foreign.ficheId, reason: "x", changes })).data.code, "not_found");
+
+  const approved = await request(baseUrl, `/api/proposals/${created.data.proposal_id}/approve`, { method: "POST", token: a.token, body: {} });
+  assert.equal(approved.payload.status, "applied");
+  assert.equal((await call(client, "get_proposal", { proposal_id: created.data.proposal_id })).data.status, "applied");
+  const after = (await request(baseUrl, `/api/fiches/${ficheId}`, { token: a.token })).payload;
+  assert.deepEqual(after.ingredients.map((line) => [line.name, line.qty]), [["Vanille", "2 pc"], ["Crème", "0,5 l"]]);
+  assert.equal(after.ingredients[1].supplierProductId, before.ingredients[0].supplierProductId);
+  assert.deepEqual(after.storageProfiles, [{ id: "ancien" }]);
 });
 
 test("authentication: missing, unknown, revoked tokens and origins are refused; the token never reaches other routes", options, async (t) => {

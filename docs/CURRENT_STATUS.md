@@ -11,7 +11,7 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 - Frontend: <https://fiches.chefside.fr> (Netlify)
 - API e PostgreSQL: Railway, EU West
 - E-mail: Resend (`mail.chefside.fr`)
-- Server MCP v0 (`mcp-server/`, sola lettura, 7 tool): servizio Railway `fiches-mcp`, collegato a claude.ai per l'uso in cucina (runbook § 2)
+- Server MCP 0.3.0 (`mcp-server/`, 7 tool di lettura; 3 di proposta con token « Lecture + propositions »): servizio Railway `fiches-mcp`, collegato a claude.ai per l'uso in cucina (runbook § 2)
 
 ## Funzioni
 

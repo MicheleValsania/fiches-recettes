@@ -59,7 +59,7 @@ Da creare solo quando si vuole usarlo in cucina. Finché non esiste, l'API resta
 1. Generare il secret: `openssl rand -base64 48` (o un generatore di password, ≥ 32 caratteri).
 2. Servizio **API**: aggiungere `MCP_SERVER_SECRET`; deploy.
 3. Railway → *New service* → *GitHub repo* `fiches-recettes`, regione EU West. *Root directory*: vuota (radice del repository: il server importa `src/utils/nameMatch.ts`).
-4. *Settings*: config file `mcp-server/railway.json` se proposto; altrimenti a mano: build `npm ci --prefix mcp-server`, start `node mcp-server/src/index.js`, healthcheck `/health`, watch paths `mcp-server/**` e `src/utils/nameMatch.ts`.
+4. *Settings*: config file `mcp-server/railway.json` se proposto; altrimenti a mano: build `npm ci --prefix mcp-server`, start `node mcp-server/src/index.js`, healthcheck `/health`, watch paths `mcp-server/**`, `src/utils/nameMatch.ts`, `src/utils/foodSafety.ts` e `src/utils/allergens.ts`. Dalla 0.3.0 pubblicare prima l'API, poi questo servizio. Per le proposte serve un token « Lecture + propositions »: creare il nuovo, aggiornare il connettore, revocare il vecchio.
 5. *Variables*: `FICHES_API_URL` = URL dell'API con `/api`, `MCP_SERVER_SECRET` = stesso valore del passo 2. *Networking* → *Generate domain*, poi `MCP_ALLOWED_HOSTS` = quel dominio.
 6. Verifica: `GET https://<dominio>/health` → `{ "ok": true }`; poi nel client IA (es. Claude, connettore personalizzato) l'URL `https://<dominio>/mcp` con l'header `Authorization: Bearer frm_…` di un token creato in Paramètres.
 
