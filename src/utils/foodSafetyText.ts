@@ -72,3 +72,19 @@ export function issueTexts(issues: SafetyIssue[], safety: FoodSafety | undefined
     ),
   ];
 }
+
+/** Le bloc entier en lignes comparables (propositions d'une IA : avant / après). Rien n'y est omis. */
+export function safetyLines(safety: FoodSafety | null | undefined, lang: Lang): string[] {
+  if (!safety) return [];
+  const why = (reason: string | undefined) => (reason?.trim() ? ` ${t(lang, "fs.field.reason")} ${reason.trim()}` : "");
+  return [
+    ...(safety.service ? [`${t(lang, "fs.service")} ${t(lang, `fs.service.${safety.service}`)}`] : []),
+    ...safety.controls.map(
+      (control) =>
+        `${t(lang, `fs.control.${control.type}`)} : ${controlSummary(control, lang)} ${t(lang, "fs.verify")} ${controlCheck(control, lang)} ${t(lang, "fs.otherwise")} ${controlAction(control, lang)}${why(control.reason)}`
+    ),
+    ...safety.storage.map(
+      (rule) => `${t(lang, `fs.mode.${rule.mode}`)} : ${storageSummary(rule, lang)}. ${storageSource(rule, lang)}.${why(rule.reason)}`
+    ),
+  ];
+}

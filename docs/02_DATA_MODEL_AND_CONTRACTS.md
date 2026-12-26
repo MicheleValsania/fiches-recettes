@@ -37,6 +37,14 @@ Known limit: a change inside a sub-recipe does not affect the dishes that use it
 `allergens` stays a list of texts. The app writes the French name of one of the 14 allergens. Older free texts are
 recognised when possible; the others are shown as an error and block the validation. Nothing is rewritten silently.
 
+## `revision` and proposals
+`fiches.revision` is a column, not part of the stored data. It increases on every save and on every applied proposal,
+not when prices or names are synchronised. The API returns it with the fiche; a save that sends an older one is refused.
+
+`proposals` keeps the requested changes, a before/after view and a digest of the touched fields. Applying a proposal
+rebuilds the fiche from its current data, so untouched fields, product links and prices are kept
+(`server/ficheChanges.js`, `server/proposals.js`).
+
 ## Legacy fields
 `haccpProfiles`, `storageProfiles` and `labelHints` stay in the database, unreviewed. They are no longer shown or
 exported. Removing them is a separate step, with a backup and an explicit approval.

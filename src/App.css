@@ -1047,6 +1047,80 @@
   color: #166534;
 }
 
+/* Propositions d'une IA à approuver (ProposalsPage). */
+.proposals {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 860px;
+}
+
+.proposals h2,
+.proposals h3,
+.proposals h4,
+.proposals p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  border-radius: 16px;
+  padding: 16px;
+  background: white;
+}
+
+.proposal-message {
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #eef1f6;
+  font-weight: 600;
+}
+
+.proposal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.proposal-line {
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 14px;
+  white-space: pre-line;
+}
+
+.proposal-line--removed {
+  background: #fdecec;
+  color: #7f1d1d;
+}
+
+.proposal-line--added {
+  background: #e8f6ec;
+  color: #14532d;
+}
+
+.proposal-field summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-size: 14px;
+  color: #52607a;
+}
+
+.proposal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.proposal-actions .btn {
+  min-height: 44px;
+}
+
 .preview-safety-service {
   margin: 0 0 4px;
 }

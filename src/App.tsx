@@ -19,6 +19,7 @@ import OnboardingHub, {
 } from "./components/OnboardingHub";
 import { getInitialLang, LANG_STORAGE_KEY, localeByLang, t, type Lang } from "./i18n";
 import { ProductsPage, type ProductIndexItem } from "./components/ProductsPage";
+import ProposalsPage from "./components/ProposalsPage";
 import { SuppliersPage } from "./components/SuppliersPage";
 import { LibraryPage } from "./components/LibraryPage";
 import type { LibrarySort } from "./utils/library";
@@ -51,6 +52,7 @@ import {
   loadFicheFromDb,
   saveFicheToDb,
   validateFiche,
+  listProposals,
   ApiError,
   type FicheListItem,
   getSettings,
@@ -140,6 +142,7 @@ function importedFicheAsCopy(value: unknown): FicheTechnique {
     foodSafety: normalizeFoodSafety(imported.foodSafety),
     // Une copie importée n'est jamais « validée » : quelqu'un doit la relire ici.
     validation: undefined,
+    revision: undefined,
     createdAt: now,
     updatedAt: now,
   };
@@ -266,9 +269,10 @@ export default function App() {
   const [dbBusy, setDbBusy] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const [importStatus, setImportStatus] = useState("");
-  const [view, setView] = useState<"editor" | "library" | "suppliers" | "supplierDetail" | "products" | "settings">(
+  const [view, setView] = useState<"editor" | "library" | "suppliers" | "supplierDetail" | "products" | "settings" | "proposals">(
     "editor"
   );
+  const [proposalCount, setProposalCount] = useState(0);
   // Paramètres de l'établissement ; tant que les catégories ne sont pas choisies, la fenêtre
   // « Organiser vos fiches » passe avant la visite guidée.
   const [tenantSettings, setTenantSettings] = useState<Settings | null>(null);
@@ -335,6 +339,33 @@ export default function App() {
     if (linked(next) > linked(fiche)) completeOnboardingStep("link");
     setFiche(next);
   };
+
+  // Propositions en attente : au démarrage, puis chaque fois que l'on revient sur l'onglet (l'IA est ailleurs).
+  useEffect(() => {
+    if (!apiSession) {
+      setProposalCount(0);
+      return;
+    }
+    let active = true;
+    // Lien d'approbation donné par l'IA (?propositions=1) : on ouvre la liste, puis l'adresse redevient propre.
+    if (new URLSearchParams(window.location.search).has("propositions")) {
+      setView("proposals");
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    const refresh = () => {
+      listProposals()
+        .then((list) => {
+          if (active) setProposalCount(list.length);
+        })
+        .catch(() => undefined);
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [apiSession]);
 
   const showEditorForTour = useCallback(() => setView("editor"), []);
 
@@ -488,13 +519,33 @@ export default function App() {
     }
   }
 
+  /**
+   * Enregistre la fiche à l'écran. Si elle a changé en base depuis sa lecture, la personne choisit :
+   * garder sa version, ou reprendre celle qui est enregistrée (kept = false).
+   */
+  async function persistFiche(): Promise<{ kept: boolean; saved: FicheTechnique }> {
+    let kept = true;
+    let saved: FicheTechnique;
+    try {
+      saved = { ...fiche, revision: await saveFicheToDb(fiche) };
+    } catch (error) {
+      if (!(error instanceof ApiError && error.code === "conflict")) throw error;
+      kept = confirm(t(lang, "confirm.ficheConflict"));
+      saved = kept
+        ? { ...fiche, revision: await saveFicheToDb({ ...fiche, revision: undefined }) }
+        : { ...newFiche(), ...(await loadFicheFromDb(fiche.id)) };
+    }
+    setFiche((prev) => (prev.id !== saved.id ? prev : kept ? { ...prev, revision: saved.revision } : saved));
+    lastDbSnapshotRef.current = JSON.stringify(saved);
+    return { kept, saved };
+  }
+
   async function onSaveDb() {
     try {
       setDbBusy(true);
-      await saveFicheToDb(fiche);
-      lastDbSnapshotRef.current = JSON.stringify(fiche);
-      setDbStatus(t(lang, "status.savedDb"));
-      completeOnboardingStep("fiche");
+      const { kept } = await persistFiche();
+      setDbStatus(t(lang, kept ? "status.savedDb" : "status.ficheReloaded"));
+      if (kept) completeOnboardingStep("fiche");
     } catch {
       setDbStatus(t(lang, "status.dbServerError"));
     } finally {
@@ -506,10 +557,14 @@ export default function App() {
   async function onValidateFiche() {
     try {
       setDbBusy(true);
-      await saveFicheToDb(fiche);
-      const validation = await validateFiche(fiche.id, safetyFingerprint(fiche));
-      setFiche((prev) => (prev.id === fiche.id ? { ...prev, validation } : prev));
-      lastDbSnapshotRef.current = JSON.stringify({ ...fiche, validation });
+      const { kept, saved } = await persistFiche();
+      if (!kept) {
+        setDbStatus(t(lang, "status.ficheReloaded"));
+        return;
+      }
+      const validation = await validateFiche(saved.id, safetyFingerprint(saved));
+      setFiche((prev) => (prev.id === saved.id ? { ...prev, validation } : prev));
+      lastDbSnapshotRef.current = JSON.stringify({ ...saved, validation });
       setDbStatus(t(lang, "status.ficheValidated"));
       completeOnboardingStep("fiche");
     } catch (error) {
@@ -517,6 +572,27 @@ export default function App() {
       setDbStatus(t(lang, conflict ? "status.ficheValidateConflict" : "status.ficheValidateError"));
     } finally {
       setDbBusy(false);
+    }
+  }
+
+  async function onOpenProposals() {
+    setDbBusy(true);
+    const canLeave = await autoSaveBeforeLeave();
+    setDbBusy(false);
+    if (!canLeave) return;
+    setView("proposals");
+    setDbStatus("");
+  }
+
+  /** Une proposition a modifié la fiche ouverte dans l'éditeur : on la relit. */
+  async function onProposalApplied(ficheId: string) {
+    if (ficheId !== fiche.id) return;
+    try {
+      const fresh = { ...newFiche(), ...(await loadFicheFromDb(ficheId)) };
+      setFiche(fresh);
+      lastDbSnapshotRef.current = JSON.stringify(fresh);
+    } catch {
+      // L'ancienne version reste à l'écran ; l'enregistrer signalera le conflit.
     }
   }
 
@@ -1229,8 +1305,7 @@ export default function App() {
     const snapshot = JSON.stringify(fiche);
     if (snapshot === lastDbSnapshotRef.current) return true;
     try {
-      await saveFicheToDb(fiche);
-      lastDbSnapshotRef.current = snapshot;
+      await persistFiche();
       return true;
     } catch {
       setDbStatus(t(lang, "status.autoSaveError"));
@@ -1356,6 +1431,16 @@ export default function App() {
             {t(lang, "app.products")}
           </button>
 
+          {proposalCount > 0 || view === "proposals" ? (
+            <button
+              className={`btn btn-outline nav-btn ${view === "proposals" ? "nav-btn--active" : ""}`}
+              onClick={() => void onOpenProposals()}
+              disabled={dbBusy}
+            >
+              {t(lang, "app.proposals", { count: proposalCount })}
+            </button>
+          ) : null}
+
           {tenantSettings?.canManage ? (
             <button
               className={`btn btn-outline nav-btn ${view === "settings" ? "nav-btn--active" : ""}`}
@@ -1450,6 +1535,8 @@ export default function App() {
                   ? t(lang, "app.mode.suppliers")
                   : view === "products"
                     ? t(lang, "app.mode.products")
+                    : view === "proposals"
+                    ? t(lang, "app.mode.proposals")
                     : t(lang, "app.mode.supplierDetail")}
             </span>
           </div>
@@ -1541,6 +1628,13 @@ export default function App() {
               await syncFicheFromSuppliers();
               setView("editor");
             }}
+          />
+        ) : view === "proposals" ? (
+          <ProposalsPage
+            lang={lang}
+            canValidate={Boolean(tenantSettings?.canManage)}
+            onCount={setProposalCount}
+            onApplied={(ficheId) => void onProposalApplied(ficheId)}
           />
         ) : view === "settings" ? (
           <SettingsPage
