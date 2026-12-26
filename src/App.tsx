@@ -6,6 +6,7 @@ import "./print.css";
 import type { FicheTechnique, IngredientLine } from "./types/fiche";
 import { normalizeFoodSafety, safetyFingerprint } from "./utils/foodSafety";
 import FicheForm from "./components/FicheForm";
+import Notice, { type NoticeState } from "./components/Notice";
 import FichePreview from "./components/FichePreview";
 import AuthPortal from "./components/AuthPortal";
 import CategorySetupModal from "./components/CategorySetupModal";
@@ -29,7 +30,8 @@ import { importSupplierCsvItems, readFileText } from "./utils/supplierCsvImport"
 import { useFicheCosting } from "./hooks/useFicheCosting";
 import { loadPriceIndex, loadSubRecipeCosts } from "./utils/ficheCosting";
 import { buildExportEnvelopeV11 } from "./utils/exportV11";
-import { exportElementToA4Pdf, exportSupplierOrderListPdf, renderElementToA4PdfBlob } from "./utils/pdf";
+import { exportSupplierOrderListPdf } from "./utils/pdf";
+import { renderElementToA4PdfBlob } from "./utils/sheetPdf";
 import { createZipBlob } from "./utils/zip";
 import {
   API_AUTH_EXPIRED_EVENT,
@@ -262,7 +264,14 @@ export default function App() {
   const supplierSearchRef = useRef<HTMLInputElement>(null);
   const productsSearchRef = useRef<HTMLInputElement>(null);
   const supplierProductsSearchRef = useRef<HTMLInputElement>(null);
-  const [dbStatus, setDbStatus] = useState<string>("");
+  const [notice, setNotice] = useState<NoticeState | null>(null);
+  const noticeId = useRef(0);
+  /** Message après une action ; vide : efface le précédent. Le même message deux fois se voit deux fois. */
+  const setDbStatus = (text: string, tone: NoticeState["tone"] = "ok") => {
+    noticeId.current += 1;
+    setNotice(text ? { id: noticeId.current, text, tone } : null);
+  };
+  const closeNotice = useCallback(() => setNotice(null), []);
   const [dbBusy, setDbBusy] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const [importStatus, setImportStatus] = useState("");
@@ -450,14 +459,23 @@ export default function App() {
 
   async function onExportPdfOneClick() {
     if (!previewRef.current) return;
-    await exportElementToA4Pdf(previewRef.current, `${fileNameBase}.pdf`);
-    completeOnboardingStep("export");
+    try {
+      setDbBusy(true);
+      setDbStatus(t(lang, "status.pdfCreating"));
+      downloadBlob(await renderElementToA4PdfBlob(previewRef.current), `${fileNameBase}.pdf`);
+      setDbStatus(t(lang, "status.fileDownloaded", { name: `${fileNameBase}.pdf` }));
+      completeOnboardingStep("export");
+    } catch {
+      setDbStatus(t(lang, "status.pdfError"), "error");
+    } finally {
+      setDbBusy(false);
+    }
   }
 
   async function onExportSupplierOrderPdf() {
     if (!selectedSupplier) return;
     if (supplierProducts.length === 0) {
-      setDbStatus(t(lang, "status.noSupplierProductsToExport"));
+      setDbStatus(t(lang, "status.noSupplierProductsToExport"), "error");
       return;
     }
     try {
@@ -482,7 +500,7 @@ export default function App() {
       );
       setDbStatus(t(lang, "status.supplierOrderPdfExported", { count: supplierProducts.length }));
     } catch {
-      setDbStatus(t(lang, "status.supplierOrderPdfExportError"));
+      setDbStatus(t(lang, "status.supplierOrderPdfExportError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -496,7 +514,7 @@ export default function App() {
       setDbStatus(t(lang, "status.savedDb"));
       completeOnboardingStep("fiche");
     } catch {
-      setDbStatus(t(lang, "status.dbServerError"));
+      setDbStatus(t(lang, "status.dbServerError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -514,7 +532,7 @@ export default function App() {
       completeOnboardingStep("fiche");
     } catch (error) {
       const conflict = error instanceof ApiError && error.code === "conflict";
-      setDbStatus(t(lang, conflict ? "status.ficheValidateConflict" : "status.ficheValidateError"));
+      setDbStatus(t(lang, conflict ? "status.ficheValidateConflict" : "status.ficheValidateError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -531,7 +549,7 @@ export default function App() {
       setView("library");
       setDbStatus("");
     } catch {
-      setDbStatus(t(lang, "status.libraryLoadError"));
+      setDbStatus(t(lang, "status.libraryLoadError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -545,11 +563,11 @@ export default function App() {
       setFiche(merged);
       lastDbSnapshotRef.current = JSON.stringify(merged);
       setView("editor");
-      setDbStatus(t(lang, "status.ficheLoaded"));
+      setDbStatus("");
       completeOnboardingStep("example");
       return true;
     } catch {
-      setDbStatus(t(lang, "status.ficheLoadError"));
+      setDbStatus(t(lang, "status.ficheLoadError"), "error");
       return false;
     } finally {
       setDbBusy(false);
@@ -582,9 +600,9 @@ export default function App() {
       lastDbSnapshotRef.current = JSON.stringify(merged);
       setView("editor");
       setEditorNavContext((prev) => (prev ? { ...prev, index: nextIndex } : prev));
-      setDbStatus(t(lang, "status.ficheLoaded"));
+      setDbStatus("");
     } catch {
-      setDbStatus(t(lang, "status.ficheLoadError"));
+      setDbStatus(t(lang, "status.ficheLoadError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -597,7 +615,7 @@ export default function App() {
       await deleteFicheFromDb(item.id);
       setLibrary((prev) => prev.filter((f) => f.id !== item.id));
     } catch {
-      setDbStatus(t(lang, "status.deleteFicheError"));
+      setDbStatus(t(lang, "status.deleteFicheError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -611,7 +629,7 @@ export default function App() {
       setLibraryArchived(next);
       setDbStatus("");
     } catch {
-      setDbStatus(t(lang, "status.libraryLoadError"));
+      setDbStatus(t(lang, "status.libraryLoadError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -629,7 +647,7 @@ export default function App() {
       }
       setDbStatus(message);
     } catch {
-      setDbStatus(t(lang, "status.archiveError"));
+      setDbStatus(t(lang, "status.archiveError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -640,7 +658,7 @@ export default function App() {
       setDbBusy(true);
       const items = library.length > 0 ? library : await listFichesFromDb();
       if (items.length === 0) {
-        setDbStatus(t(lang, "status.noFicheToExport"));
+        setDbStatus(t(lang, "status.noFicheToExport"), "error");
         return;
       }
 
@@ -656,7 +674,7 @@ export default function App() {
       const fiches = loaded.filter((item): item is FicheTechnique => item !== null);
 
       if (fiches.length === 0) {
-        setDbStatus(t(lang, "status.noFicheLoadable"));
+        setDbStatus(t(lang, "status.noFicheLoadable"), "error");
         return;
       }
 
@@ -692,7 +710,7 @@ export default function App() {
       downloadJson(envelope, `fiches-techniques-${stamp}.json`);
       setDbStatus(t(lang, "status.exportedAllJson", { count: fichesWithResolvedPrices.length }));
     } catch {
-      setDbStatus(t(lang, "status.exportAllError"));
+      setDbStatus(t(lang, "status.exportAllError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -703,7 +721,7 @@ export default function App() {
       setDbBusy(true);
       const items = library.length > 0 ? library : await listFichesFromDb();
       if (items.length === 0) {
-        setDbStatus(t(lang, "status.noFicheToExport"));
+        setDbStatus(t(lang, "status.noFicheToExport"), "error");
         return;
       }
 
@@ -718,7 +736,7 @@ export default function App() {
       );
       const fiches = loaded.filter((item): item is FicheTechnique => item !== null);
       if (fiches.length === 0) {
-        setDbStatus(t(lang, "status.noFicheLoadable"));
+        setDbStatus(t(lang, "status.noFicheLoadable"), "error");
         return;
       }
 
@@ -777,7 +795,7 @@ export default function App() {
       }
 
       if (files.length === 0) {
-        setDbStatus(t(lang, "status.exportPdfNone"));
+        setDbStatus(t(lang, "status.exportPdfNone"), "error");
         return;
       }
 
@@ -787,7 +805,7 @@ export default function App() {
       downloadBlob(zipBlob, `fiches-techniques-pdf-${stamp}.zip`);
       setDbStatus(t(lang, "status.exportedPdfZip", { count: files.length }));
     } catch {
-      setDbStatus(t(lang, "status.exportPdfZipError"));
+      setDbStatus(t(lang, "status.exportPdfZipError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -869,7 +887,7 @@ export default function App() {
       }));
       setDbStatus(t(lang, "status.syncPricesDone"));
     } catch {
-      setDbStatus(t(lang, "status.syncPricesError"));
+      setDbStatus(t(lang, "status.syncPricesError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -886,7 +904,7 @@ export default function App() {
       setView("suppliers");
       setDbStatus("");
     } catch {
-      setDbStatus(t(lang, "status.suppliersLoadError"));
+      setDbStatus(t(lang, "status.suppliersLoadError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -931,7 +949,7 @@ export default function App() {
       setView("products");
       setDbStatus("");
     } catch {
-      setDbStatus(t(lang, "status.productsLoadError"));
+      setDbStatus(t(lang, "status.productsLoadError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -949,7 +967,7 @@ export default function App() {
         setSupplierProductQuery("");
         setView("supplierDetail");
       } catch {
-        setDbStatus(t(lang, "status.supplierListLoadError"));
+        setDbStatus(t(lang, "status.supplierListLoadError"), "error");
       } finally {
         setDbBusy(false);
     }
@@ -965,7 +983,7 @@ export default function App() {
       completeOnboardingStep("supplier");
       setNewSupplierName("");
     } catch {
-      setDbStatus(t(lang, "status.supplierSaveError"));
+      setDbStatus(t(lang, "status.supplierSaveError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -1010,7 +1028,7 @@ export default function App() {
         await rebuildPriceIndex(fiche.ingredients); // fiche jamais enregistrée : rien à relire
       }
     } catch {
-      setDbStatus(t(lang, "status.mergeError"));
+      setDbStatus(t(lang, "status.mergeError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -1029,7 +1047,7 @@ export default function App() {
       }
       setDbStatus(t(lang, "status.supplierDeleted"));
     } catch {
-      setDbStatus(t(lang, "status.supplierDeleteError"));
+      setDbStatus(t(lang, "status.supplierDeleteError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -1060,7 +1078,7 @@ export default function App() {
       setSupplierProductEdits((prev) => ({ ...prev, [created.id]: productEditFrom(created) }));
       setNewProduct(EMPTY_NEW_PRODUCT);
     } catch {
-      setDbStatus(t(lang, "status.productSaveError"));
+      setDbStatus(t(lang, "status.productSaveError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -1099,7 +1117,7 @@ export default function App() {
       await rebuildPriceIndex(fiche.ingredients);
       setDbStatus(t(lang, "status.productPriceUpdated"));
     } catch {
-      setDbStatus(t(lang, "status.productUpdateError"));
+      setDbStatus(t(lang, "status.productUpdateError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -1144,7 +1162,7 @@ export default function App() {
         return next;
       });
     } catch {
-      setDbStatus(t(lang, "status.productDeleteError"));
+      setDbStatus(t(lang, "status.productDeleteError"), "error");
     } finally {
       setDbBusy(false);
     }
@@ -1166,7 +1184,7 @@ export default function App() {
       setDbStatus(t(lang, "status.supplierRenamed"));
     } catch (err) {
       const message = err instanceof Error ? err.message : "";
-      setDbStatus(message || t(lang, "status.supplierRenameError"));
+      setDbStatus(message || t(lang, "status.supplierRenameError"), "error");
       setSupplierNameEdit(selectedSupplier.name);
     } finally {
       setDbBusy(false);
@@ -1192,7 +1210,7 @@ export default function App() {
       setDbStatus(t(lang, "status.productRenamed"));
     } catch (err) {
       const message = err instanceof Error ? err.message : "";
-      setDbStatus(message || t(lang, "status.productRenameError"));
+      setDbStatus(message || t(lang, "status.productRenameError"), "error");
       setSupplierProductEdits((prev) => ({
         ...prev,
         [productId]: {
@@ -1233,7 +1251,7 @@ export default function App() {
       lastDbSnapshotRef.current = snapshot;
       return true;
     } catch {
-      setDbStatus(t(lang, "status.autoSaveError"));
+      setDbStatus(t(lang, "status.autoSaveError"), "error");
       return false;
     }
   };
@@ -1320,11 +1338,12 @@ export default function App() {
           <button
             data-tour="new-fiche"
             className={`btn btn-outline nav-btn ${view === "editor" ? "nav-btn--active" : ""}`}
+            aria-current={view === "editor" ? "page" : undefined}
             onClick={() => {
               setFiche(newFiche());
               setEditorNavContext(null);
               setView("editor");
-              setDbStatus("");
+              setDbStatus(t(lang, "status.newFiche"));
             }}
           >
             {t(lang, "app.newFiche")}
@@ -1333,6 +1352,7 @@ export default function App() {
           <button
             data-tour="library"
             className={`btn btn-outline nav-btn ${view === "library" ? "nav-btn--active" : ""}`}
+            aria-current={view === "library" ? "page" : undefined}
             onClick={onOpenLibrary}
             disabled={dbBusy}
           >
@@ -1342,6 +1362,7 @@ export default function App() {
           <button
             data-tour="suppliers"
             className={`btn btn-outline nav-btn ${view === "suppliers" || view === "supplierDetail" ? "nav-btn--active" : ""}`}
+            aria-current={(view === "suppliers" || view === "supplierDetail") ? "page" : undefined}
             onClick={onOpenSuppliers}
             disabled={dbBusy}
           >
@@ -1350,6 +1371,7 @@ export default function App() {
 
           <button
             className={`btn btn-outline nav-btn ${view === "products" ? "nav-btn--active" : ""}`}
+            aria-current={view === "products" ? "page" : undefined}
             onClick={onOpenProducts}
             disabled={dbBusy}
           >
@@ -1359,6 +1381,7 @@ export default function App() {
           {tenantSettings?.canManage ? (
             <button
               className={`btn btn-outline nav-btn ${view === "settings" ? "nav-btn--active" : ""}`}
+            aria-current={view === "settings" ? "page" : undefined}
               onClick={onOpenSettings}
               disabled={dbBusy}
             >
@@ -1409,7 +1432,7 @@ export default function App() {
                 {t(lang, "app.print")}
               </button>
 
-              <button data-tour="export-fiche" className="btn btn-outline btn-fiche" onClick={onExportPdfOneClick}>
+              <button data-tour="export-fiche" className="btn btn-outline btn-fiche" onClick={onExportPdfOneClick} disabled={dbBusy}>
                 {t(lang, "app.exportPdf")}
               </button>
 
@@ -1417,6 +1440,7 @@ export default function App() {
                 className="btn btn-outline btn-fiche"
                 onClick={() => {
                   downloadJson(fiche, `${fileNameBase}.json`);
+                  setDbStatus(t(lang, "status.fileDownloaded", { name: `${fileNameBase}.json` }));
                   completeOnboardingStep("export");
                 }}
               >
@@ -1455,8 +1479,9 @@ export default function App() {
           </div>
         ) : null}
 
-        {dbStatus ? <div className="toolbar-hint">{dbStatus}</div> : null}
       </header>
+
+      <Notice lang={lang} notice={notice} busy={dbBusy} onClose={closeNotice} />
 
       <main className="layout">
         {view === "editor" ? (

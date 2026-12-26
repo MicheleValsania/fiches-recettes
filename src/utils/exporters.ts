@@ -4,7 +4,8 @@ export function downloadBlob(blob: Blob, filename: string) {
   a.href = url;
   a.download = safeFilename(filename);
   a.click();
-  URL.revokeObjectURL(url);
+  // Pas tout de suite : certains téléphones lisent le fichier après le clic.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export function downloadJson(data: unknown, filename = "fiche-technique.json") {
