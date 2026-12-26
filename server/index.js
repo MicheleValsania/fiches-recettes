@@ -16,6 +16,7 @@ import {
 import { seedExample } from "./exampleData.js";
 import { MANAGER_ROLES, createSitesForCategories, ensureCategorySchema, registerCategoryRoutes } from "./categories.js";
 import { ficheDataForSave, registerFicheValidationRoutes } from "./ficheValidation.js";
+import { ensureProposalSchema, purgeOldProposals, registerProposalRoutes } from "./proposals.js";
 import { registerMergeRoutes } from "./merge.js";
 // Les modules partagés avec l'application (src/utils/*.ts) sont importés tels quels :
 // Node ≥ 22.18 efface les types à la volée (package.json → engines). Avec un Node plus ancien,
@@ -526,6 +527,7 @@ async function bootstrapSchema() {
     await client.query(`
       ALTER TABLE fiches ADD COLUMN IF NOT EXISTS tenant_id TEXT;
       ALTER TABLE fiches ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+      ALTER TABLE fiches ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 1;
       ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS tenant_id TEXT;
       ALTER TABLE supplier_products ADD COLUMN IF NOT EXISTS tenant_id TEXT;
       ALTER TABLE categories ADD COLUMN IF NOT EXISTS tenant_id TEXT;
@@ -609,6 +611,7 @@ async function bootstrapSchema() {
     await ensurePasswordResetSchema(client);
     await ensureAuditSchema(client);
     await ensureMcpTokenSchema(client);
+    await ensureProposalSchema(client);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
@@ -716,11 +719,12 @@ route("patch", "/api/fiches/:id/archive", async (req, res) => {
 
 route("get", "/api/fiches/:id", async (req, res) => {
   const { rows } = await pool.query(
-    "SELECT data FROM fiches WHERE id = $1 AND tenant_id = $2",
+    "SELECT data, revision FROM fiches WHERE id = $1 AND tenant_id = $2",
     [req.params.id, tenantId(req)]
   );
   if (!rows[0]) return sendError(res, 404, "not_found", "Fiche not found.");
-  res.json(rows[0].data);
+  // revision : à renvoyer à l'enregistrement, pour ne pas écraser une version plus récente.
+  res.json({ ...rows[0].data, revision: rows[0].revision });
 });
 
 route("get", "/api/categories", async (req, res) => {
@@ -788,6 +792,7 @@ registerPlanningRoutes({ route, pool, tenantId });
 
 registerCategoryRoutes({ route, pool, tenantId });
 registerFicheValidationRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES });
+registerProposalRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES, publicUrl: emailConfig.config.publicUrl });
 registerMergeRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES });
 registerAuditRoutes({ route, pool, tenantId, managerRoles: MANAGER_ROLES });
 registerMemberRoutes({ route, pool, tenantId, emailService });
@@ -849,11 +854,16 @@ route("post", "/api/fiches", async (req, res) => {
   const title = fiche.title || "";
 
   // La validation « Hygiène et conservation » vient de la base, jamais du client (server/ficheValidation.js).
-  const { rows } = await withTransaction(async (client) => {
-    const previous = await client.query("SELECT data FROM fiches WHERE id = $1 AND tenant_id = $2 FOR UPDATE", [
+  // Avec `revision`, l'enregistrement est refusé si la fiche a changé entre-temps (autre écran, proposition
+  // approuvée). Sans elle (scripts, écran ouvert avant cette version, choix « garder ma version ») : comme avant.
+  const { rows, conflict } = await withTransaction(async (client) => {
+    const previous = await client.query("SELECT data, revision FROM fiches WHERE id = $1 AND tenant_id = $2 FOR UPDATE", [
       fiche.id,
       tenantId(req),
     ]);
+    if (previous.rows[0] && Number.isInteger(fiche.revision) && fiche.revision !== previous.rows[0].revision) {
+      return { rows: [], conflict: true };
+    }
     return client.query(
       `
     INSERT INTO fiches (id, tenant_id, title, data, created_at, updated_at)
@@ -861,17 +871,19 @@ route("post", "/api/fiches", async (req, res) => {
     ON CONFLICT (id) DO UPDATE SET
       title = EXCLUDED.title,
       data = EXCLUDED.data,
-      updated_at = EXCLUDED.updated_at
+      updated_at = EXCLUDED.updated_at,
+      revision = fiches.revision + 1
     WHERE fiches.tenant_id = EXCLUDED.tenant_id
-    RETURNING id;
+    RETURNING id, revision;
   `,
       [fiche.id, tenantId(req), title, ficheDataForSave(fiche, previous.rows[0]?.data), createdAt, updatedAt]
     );
   });
 
+  if (conflict) return sendError(res, 409, "conflict", "The fiche has changed since it was read.");
   if (!rows[0]) return res.status(409).json({ error: "ID belongs to another tenant" });
 
-  res.json({ ok: true });
+  res.json({ ok: true, revision: rows[0].revision });
 });
 
 route("delete", "/api/fiches/:id", async (req, res) => {
@@ -1576,6 +1588,7 @@ const AUDIT_PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 async function purgeAuditQuietly() {
   try {
     await purgeOldAudit(pool);
+    await purgeOldProposals(pool);
   } catch (error) {
     console.error("[audit] purge failed", error?.message || error);
   }

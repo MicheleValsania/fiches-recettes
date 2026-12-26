@@ -24,11 +24,12 @@ Base: `https://fiches-recettes-backend-production.up.railway.app/api` in produzi
 - Sessione firmata con `aud = fiches-api`, `via = mcp`, scope e id del token personale; durata 5 minuti. Le sessioni dell'app hanno `aud = fiches-app` (o nessuna `aud` se emesse prima); ogni altra `aud` è rifiutata.
 - A ogni richiesta: ruolo riletto **e** token personale riletto (revocato, scaduto o account rimosso → 401 subito).
 - Scope effettivo = scope del token ∩ ruolo: un `viewer` ha solo `read`.
-- **Lo scope prevale sul ruolo, e nessuna scrittura diretta**: solo le route qui sotto; il resto risponde 403 `forbidden` (lettura fuori elenco, o scrittura con `propose`) o `scope_missing` (scrittura con solo `read`).
+- **Lo scope prevale sul ruolo, e nessuna scrittura diretta**: solo le route qui sotto; il resto risponde 403 `forbidden` (lettura fuori elenco, o scrittura con `propose`) o `scope_missing` (scrittura o proposte con solo `read`).
   - `GET /fiches`, `/fiches/:id`, `/fiches/:id/costing`, `POST /costing/preview`
   - `GET /suppliers`, `/suppliers/:id/products`, `/suppliers/:id/products/:productId/price-history`, `/price-changes`
-  - `GET /categories`, `/sites`
+  - `GET /categories`, `/sites`, `/fiches/:id/review`
   - `GET /products`, `/products/:id/price-history`, `POST /costing/impact`, `POST /orders/build-list` (calcoli senza scrittura)
+  - Con `propose`: `POST /proposals`, `GET /proposals`, `GET /proposals/:id` (solo le proprie). **Approvare, rifiutare e validare non sono mai aperti all'MCP.**
 - Esclusi: membri, registro, impostazioni, account, gestione dei token, route CookOps.
 - **Nessun inoltro di token** (Specifica §3): Express accetta solo la propria credenziale firmata. Un token `frm_`, un token OAuth o qualsiasi token non firmato dall'API è rifiutato; il server MCP deve sempre passare da `/mcp/exchange`.
 - **OAuth (percorso B, non implementato)**: il server MCP validerà l'access token OAuth (audience = risorsa MCP) e lo scambierà con la stessa credenziale interna. Cambierà solo la prova presentata a `/mcp/exchange` (una concessione OAuth al posto di un `frm_`, legata come oggi a utente + tenant + scope); la credenziale, l'elenco delle route e i controlli di Express restano identici.
@@ -54,12 +55,28 @@ Base: `https://fiches-recettes-backend-production.up.railway.app/api` in produzi
 |---|---|---|---|
 | GET | `/fiches` | tutti | attive; `?archived=only` o `?archived=include` |
 | GET | `/fiches/:id` | tutti | anche archiviate (per le sotto-ricette) |
-| POST | `/fiches` | editor+ | upsert per `id`; `foodSafety` riletto campo per campo; `validation` inviata dal client ignorata |
+| GET | `/fiches/:id/review` | tutti | `{ review_status, issues }`: stato di validazione e ciò che manca |
+| POST | `/fiches` | editor+ | upsert per `id`; risponde `{ revision }`; se il corpo contiene una `revision` diversa da quella salvata → 409 `conflict`; senza `revision` nessun controllo; `foodSafety` riletto campo per campo; `validation` inviata dal client ignorata |
 | POST | `/fiches/:id/validate` | owner, admin | `{ fingerprint }` (`safetyFingerprint`, `src/utils/foodSafety.ts`) → `{ validation }`; 409 `conflict` se il contenuto salvato è diverso, 400 `validation_error` con `details.issues`; mai via MCP; registro |
 | DELETE | `/fiches/:id` | editor+ | registro |
 | PATCH | `/fiches/:id/archive` | editor+ | `{ archived }`; risponde `usedBy`; registro |
 | GET | `/fiches/:id/costing` | tutti | food cost, contratto sotto |
 | POST | `/costing/preview` | tutti | stessa risposta per una bozza non salvata (max 500 righe) |
+
+## Proposte (IA → persona)
+
+| Metodo | Percorso | Ruolo | Note |
+|---|---|---|---|
+| POST | `/proposals` | editor+, MCP con `propose` | `{ fiche_id, reason, changes }` → 201 con stato, prima/dopo, scadenza, `issues_after`, `approval_url`; non scrive nella fiche |
+| GET | `/proposals` | manager: tutte; editor e MCP: le proprie | solo in attesa (`pending` o `stale`) |
+| GET | `/proposals/:id` | come sopra | anche decise |
+| POST | `/proposals/:id/approve` | manager: tutte; editor: le proprie; **mai MCP** | `{ validate?, fingerprint? }`: `validate: true` solo manager, fiche completa, con `result.fingerprint` letto prima (409 `review_changed` se il contenuto è cambiato); registro |
+| POST | `/proposals/:id/reject` | come sopra; **mai MCP** | registro |
+
+- `changes`: `title`, `portions`, `ingredients`, `steps`, `allergens`, `foodSafety`, `equipment`, `notes`. Ogni campo è inviato intero e sostituisce quello attuale. Altri campi (prezzi, fornitori, `validation`…) → 400 `validation_error` con `details.problems[]`.
+- `ingredients`: `{ from, name?, qty?, note? }` riprende la riga `from` (posizione da 0) con prodotto, fornitore e prezzo; senza `from` è una riga nuova; una riga non ripresa viene tolta.
+- Stati: `pending`, `applied`, `rejected`, `stale` (un campo toccato è cambiato nel frattempo), `superseded` (sostituita da una più recente della stessa persona), `expired` (7 giorni). Un prezzo aggiornato non rende la proposta superata.
+- Errori di decisione: 409 `stale`, `proposal_expired`, `conflict` (già decisa). Massimo 100 in attesa per persona; cancellate dopo 90 giorni.
 
 ## Fornitori, prodotti, prezzi
 

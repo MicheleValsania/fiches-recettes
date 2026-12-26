@@ -36,6 +36,12 @@ test("the scope wins over the role: no direct write through MCP", () => {
   // Une IA ne valide jamais une fiche : c'est l'accord d'une personne.
   assert.equal(mcpAccessError("POST", "/fiches/f1/validate", ["read", "propose"]).code, "forbidden");
   assert.equal(mcpAccessError("POST", "/account/mcp-tokens", ["read", "propose"]).code, "forbidden");
+  // Proposer et suivre ses propositions, avec le bon scope ; décider, jamais.
+  assert.equal(mcpAccessError("POST", "/proposals", ["read", "propose"]), null);
+  assert.equal(mcpAccessError("GET", "/proposals/p1", ["read", "propose"]), null);
+  assert.equal(mcpAccessError("POST", "/proposals", ["read"]).code, "scope_missing");
+  assert.equal(mcpAccessError("POST", "/proposals/p1/approve", ["read", "propose"]).code, "forbidden");
+  assert.equal(mcpAccessError("POST", "/proposals/p1/reject", ["read", "propose"]).code, "forbidden");
   assert.equal(mcpAccessError("GET", "/fiches", []).code, "scope_missing");
 });
 

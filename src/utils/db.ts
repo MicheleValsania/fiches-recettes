@@ -1,14 +1,11 @@
-import type { FicheTechnique, FicheValidation } from "../types/fiche";
+import type { FicheTechnique, FicheValidation, FoodSafety } from "../types/fiche";
+import type { SafetyIssue } from "./foodSafety";
 import { API_BASE, apiFetch } from "./apiBase";
 import type { AuditEntry } from "./auditText";
 
-export async function saveFicheToDb(fiche: FicheTechnique) {
-  const res = await apiFetch(`${API_BASE}/fiches`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(fiche),
-  });
-  if (!res.ok) throw new Error("Salvataggio fallito");
+/** Renvoie la nouvelle version. ApiError « conflict » si la fiche a changé en base depuis sa lecture. */
+export async function saveFicheToDb(fiche: FicheTechnique): Promise<number> {
+  return (await sendJson<{ revision: number }>("/fiches", "POST", fiche)).revision;
 }
 
 export async function loadFicheFromDb(id: string): Promise<FicheTechnique> {
@@ -96,6 +93,43 @@ export const setFicheArchived = (id: string, archived: boolean) =>
 /** Valide « Hygiène et conservation » ; `fingerprint` : le contenu que la personne a sous les yeux. */
 export const validateFiche = async (id: string, fingerprint: string): Promise<FicheValidation> =>
   (await sendJson<{ validation: FicheValidation }>(`/fiches/${encodeURIComponent(id)}/validate`, "POST", { fingerprint })).validation;
+
+// --- Propositions d'une IA à approuver (server/proposals.js) ---
+
+export type ProposalView = Partial<{
+  title: string;
+  portions: number | null;
+  notes: string;
+  steps: string[];
+  equipment: string[];
+  allergens: string[];
+  foodSafety: FoodSafety | null;
+  ingredients: Array<{ name: string; qty: string; note: string; subFicheId: string | null }>;
+}>;
+export type ProposalField = keyof ProposalView;
+export type Proposal = {
+  proposal_id: string;
+  fiche_id: string;
+  fiche_title: string;
+  status: "pending" | "stale";
+  channel: "mcp" | "ui";
+  token_name: string | null;
+  reason: string;
+  fields: ProposalField[];
+  before: ProposalView;
+  after: ProposalView;
+  created_at: string;
+  expires_at: string;
+  issues_after: SafetyIssue[];
+  /** Allergènes et hygiène de la fiche une fois modifiée ; null si la proposition est périmée. */
+  result: { allergens: string[]; foodSafety: FoodSafety | null; fingerprint: string } | null;
+};
+
+export const listProposals = async (): Promise<Proposal[]> => (await sendJson<{ proposals: Proposal[] }>("/proposals", "GET")).proposals;
+/** Avec `fingerprint` (celle du contenu relu), la fiche est aussi validée. */
+export const approveProposal = (id: string, fingerprint?: string) =>
+  sendJson<{ ok: true }>(`/proposals/${encodeURIComponent(id)}/approve`, "POST", { validate: Boolean(fingerprint), fingerprint });
+export const rejectProposal = (id: string) => sendJson<{ ok: true }>(`/proposals/${encodeURIComponent(id)}/reject`, "POST", {});
 
 // --- Membres et invitations (propriétaire et administrateurs) ---
 
