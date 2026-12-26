@@ -189,15 +189,16 @@ type Props = {
   canValidate: boolean;
   /** Nombre restant, pour le bouton du menu. */
   onCount: (count: number) => void;
+  /** Résultat d'un clic, dans le message commun de l'application. */
+  onNotice: (text: string, tone?: "ok" | "error") => void;
   /** Une fiche vient d'être modifiée : l'éditeur doit la relire. */
   onApplied: (ficheId: string) => void;
 };
 
-export default function ProposalsPage({ lang, canValidate, onCount, onApplied }: Props) {
+export default function ProposalsPage({ lang, canValidate, onCount, onNotice, onApplied }: Props) {
   const c = copies[lang];
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
 
   const show = useCallback(
     (list: Proposal[]) => {
@@ -214,28 +215,27 @@ export default function ProposalsPage({ lang, canValidate, onCount, onApplied }:
         if (active) show(list);
       })
       .catch(() => {
-        if (active) setMessage(copies[lang].errors.default);
+        if (active) onNotice(copies[lang].errors.default, "error");
       });
     return () => {
       active = false;
     };
-  }, [show, lang]);
+  }, [show, lang, onNotice]);
 
   const run = async (proposal: Proposal, action: "approve" | "validate" | "reject") => {
     setBusy(true);
-    setMessage("");
     try {
       if (action === "reject") await rejectProposal(proposal.proposal_id);
       else {
         await approveProposal(proposal.proposal_id, action === "validate" ? proposal.result?.fingerprint : undefined);
         onApplied(proposal.fiche_id);
       }
-      setMessage(
+      onNotice(
         fillTemplate(action === "reject" ? c.rejected : action === "validate" ? c.validated : c.approved, { title: proposal.fiche_title })
       );
     } catch (error) {
       const code = error instanceof ApiError ? error.code : "";
-      setMessage(c.errors[code as keyof typeof c.errors] ?? c.errors.default);
+      onNotice(c.errors[code as keyof typeof c.errors] ?? c.errors.default, "error");
     }
     await listProposals().then(show).catch(() => undefined);
     setBusy(false);
@@ -248,11 +248,6 @@ export default function ProposalsPage({ lang, canValidate, onCount, onApplied }:
     <section className="proposals">
       <h2>{c.title}</h2>
       <p className="fs-hint">{c.intro}</p>
-      {message ? (
-        <p className="proposal-message" role="status">
-          {message}
-        </p>
-      ) : null}
       {proposals?.length === 0 ? <p>{c.empty}</p> : null}
       {(proposals ?? []).map((proposal) => {
         const stale = proposal.status === "stale";

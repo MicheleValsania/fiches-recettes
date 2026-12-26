@@ -597,7 +597,7 @@
   font-weight: 700;
 }
 
-.compact-toggle--active {
+.btn.compact-toggle--active {
   background: #111827;
   border-color: #111827;
   color: white;
@@ -648,7 +648,7 @@
   font-size: 14px;
 }
 
-.nav-btn--active {
+.btn.nav-btn--active {
   background: #111827;
   border-color: #111827;
   color: white;
@@ -1072,13 +1072,6 @@
   border-radius: 16px;
   padding: 16px;
   background: white;
-}
-
-.proposal-message {
-  border-radius: 12px;
-  padding: 10px 12px;
-  background: #eef1f6;
-  font-weight: 600;
 }
 
 .proposal-field {
@@ -1536,13 +1529,16 @@
   border: 1px solid transparent;
   cursor: pointer;
   font-weight: 600;
-  transition: transform 0.15s ease, box-shadow 0.2s ease, border 0.2s ease;
   background: white;
   color: var(--text);
 }
 
-.btn:hover {
-  transform: translateY(-1px);
+/* Sur un écran tactile, le survol resterait collé après le toucher. */
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    border-color: rgba(15, 23, 42, 0.4);
+  }
 }
 
 .btn-primary {
@@ -1701,12 +1697,6 @@
 
 .foodcost-incomplete div {
   margin-top: 5px;
-}
-
-/* Résumé du bloc dans le PDF (le <summary> y devient un simple bloc). */
-.foodcost-incomplete .pdf-summary {
-  margin-top: 0;
-  font-weight: 700;
 }
 
 .foodcost-incomplete ul {
@@ -2308,4 +2298,113 @@
 @media screen and (max-width: 720px) {
   .audit-row { grid-template-columns: 1fr; gap: 2px; }
   .audit-who { text-align: left; }
+}
+
+/* Un clic se voit : le bouton s'enfonce tout de suite et revient lentement, assez pour un toucher bref. */
+button,
+.file-button {
+  transition: transform 0.25s ease, filter 0.45s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:active:not(:disabled),
+.file-button:active {
+  transform: scale(0.95);
+  filter: brightness(0.78);
+  transition-duration: 0s;
+}
+
+button:focus-visible,
+.file-button:focus-within {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Opération en cours : barre en haut de l'écran, où que l'on soit dans la page. */
+.busy-bar {
+  position: fixed;
+  z-index: 80;
+  inset: 0 0 auto;
+  height: 4px;
+  background: linear-gradient(90deg, #f97316 0 35%, #fde3cf 35% 100%);
+  background-size: 200% 100%;
+  animation: busy-slide 1s linear infinite;
+}
+
+@keyframes busy-slide {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.notice-area {
+  position: fixed;
+  z-index: 80;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(520px, calc(100vw - 28px));
+  pointer-events: none;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 14px;
+  padding: 8px 8px 8px 16px;
+  background: #14532d;
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.3);
+  pointer-events: auto;
+  animation: notice-in 0.2s ease-out;
+}
+
+.notice--error {
+  background: #991b1b;
+}
+
+.notice p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.notice button {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.notice button:focus-visible {
+  outline-color: white;
+}
+
+@keyframes notice-in {
+  from { transform: translateY(16px); opacity: 0; }
+}
+
+@media (max-width: 720px) {
+  /* Au-dessus du bouton « Guide ». */
+  .notice-area { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busy-bar,
+  .notice { animation: none; }
+  button:active:not(:disabled),
+  .file-button:active { transform: none; }
 }
