@@ -92,6 +92,8 @@ test("fiche modifiée ailleurs : la personne choisit quelle version garder", asy
   await title.fill("Risotto à moi");
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+  // Le titre est déjà dans l'aperçu : on attend que l'éditeur soit fermé, donc l'enregistrement fini.
+  await expect(title).toHaveCount(0);
   await expect(page.getByText("Risotto à moi").first()).toBeVisible();
   expect((await read()).title).toBe("Risotto à moi");
 });
