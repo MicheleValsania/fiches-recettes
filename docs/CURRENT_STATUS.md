@@ -23,7 +23,7 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 - Lo stesso calcolo è esposto dall'API (`GET /api/fiches/:id/costing`, `POST /api/costing/preview`), con test di parità con l'anteprima.
 - Impatto di un nuovo prezzo sulle fiche (anche via sotto-ricetta) e lista d'acquisto da un piano di produzione: calcolati dall'API (`POST /api/costing/impact`, `POST /api/orders/build-list`), oggi usati dal server MCP.
 - Libreria con ricerca, ordinamento, archivio e ripristino (le archiviate restano leggibili come sotto-ricette).
-- Anteprima A4, stampa, PDF a scala fissa (anche dal telefono), export ZIP, import/export JSON v1.1 (l'import crea sempre una copia nel tenant corrente).
+- Anteprima A4, stampa, PDF di solo testo, impaginato dall'app e uguale su ogni apparecchio (`src/utils/sheetLayout.ts`, `sheetPdf.ts`; il contenuto viene dall'anteprima), export ZIP, import/export JSON v1.1 (l'import crea sempre una copia nel tenant corrente).
 - Bozza locale per account, salvataggio automatico al cambio di schermata.
 
 **Fornitori e prezzi**
