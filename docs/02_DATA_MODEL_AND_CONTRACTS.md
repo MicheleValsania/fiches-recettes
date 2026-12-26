@@ -1,79 +1,46 @@
-﻿# Modello dei dati
+# Data Model and Contracts
 
-Ultimo aggiornamento: 10 dicembre 2026 · Fonti: `src/types/fiche.ts`, `ensure*Schema` in `server/*.js`, `src/utils/exportV11.ts`.
+Last updated: 2026-12-26
 
-## 1. Tabelle PostgreSQL
+## Goal
+One place in a fiche for what the team must respect every time: steps to control and shelf life.
+Readings, lots, dates and labels belong to CookOps.
 
-Tutte le tabelle di dati hanno `tenant_id`; il server filtra ogni lettura e scrittura per tenant.
+Reference implementation:
+- `src/types/fiche.ts` (types)
+- `src/utils/foodSafety.ts` (rules, reference values, fingerprint; shared by the app and the API)
+- `src/utils/foodSafetyText.ts`, `src/i18nFoodSafety.ts` (texts in fr, it, en)
+- `src/utils/allergens.ts` (the 14 allergens)
+- `server/ficheValidation.js` (validation route)
+- `src/utils/exportV11.ts` (export)
 
-| Tabella | Contenuto | Definita in |
-|---|---|---|
-| `tenants` | stabilimenti (nome, slug, categorie impostate) | `index.js` |
-| `app_users` | account (e-mail unica, nome, hash `scrypt`, attivo) | `index.js` |
-| `tenant_memberships` | utente ↔ stabilimento, ruolo | `index.js` |
-| `user_onboarding_progress` | primi passi per utente e tenant | `index.js` |
-| `fiches` | fiche: `title`, `data` (JSON `FicheTechnique`), `archived_at` | `index.js` |
-| `categories`, `sites` | categorie e punti vendita | `categories.js` |
-| `suppliers`, `supplier_products` | fornitori; prodotti con codice, prezzo d'origine, prezzo operativo `unit_price`/`unit` | `index.js` |
-| `supplier_product_price_history` | ogni variazione di prezzo: prima/dopo, fonte (`manual`, `csv`, `cookops`), segnalazione, presa visione | `prices.js` |
-| `member_invites` | inviti nominativi (hash del token, ruolo, scadenza, uso, revoca) | `memberInvites.js` |
-| `password_resets` | link di nuova password (hash, scadenza 60 min, uso) | `passwordReset.js` |
-| `audit_log` | registro delle operazioni sensibili (autore, azione, oggetto, dettagli), 12 mesi | `audit.js` |
+## `foodSafety`
+- `service`: `immediate`, `advance`, or empty when not answered.
+- `controls[]`, one per `type`: `cooking`, `cooling`, `vacuum`, `reheating`, `hot_holding`, `freezing`,
+  `thawing`, `raw_fish`. `tempC` is always a core temperature. `time` is minutes at the core for cooking,
+  maximum hours otherwise. Low-temperature cooking also needs `bathTempC` and `thicknessMm`.
+  `check` and `action` are stored only when the chef changes the proposed sentence.
+- `storage[]`: `mode`, `tempMaxC`, `duration`, `unit`, `source`, `proof`, `reason`. This is the only place where a
+  shelf life is written. It is ignored when `service` is `immediate`.
+- Numbers are kept as typed; read them with `safetyNumber`.
 
-Nessuna migrazione versionata: ogni tabella è creata o completata all'avvio (`IF NOT EXISTS`).
+Reference values come from the GBPH Restaurateur (November 2015), with the page in the code. They are proposals.
+A less strict setting asks for a reason. The app does not certify compliance.
 
-## 2. La fiche (`FicheTechnique`)
+## `validation`
+Written only by `POST /api/fiches/:id/validate` (owner or admin). A value sent by a client is ignored.
+It stores who, when, and a fingerprint of ingredients (name, quantity, note, sub-recipe), steps, allergens and
+`foodSafety`. If the fingerprint no longer matches, the fiche is to review again. Prices and suppliers do not count.
+Known limit: a change inside a sub-recipe does not affect the dishes that use it.
 
-Salvata intera nel campo `fiches.data`.
+## Allergens
+`allergens` stays a list of texts. The app writes the French name of one of the 14 allergens. Older free texts are
+recognised when possible; the others are shown as an error and block the validation. Nothing is rewritten silently.
 
-| Campo | Significato |
-|---|---|
-| `id`, `title`, `createdAt`, `updatedAt` | identità |
-| `category`, `categoryId` | categoria (nome conservato per anteprima ed export; id per Paramètres) |
-| `portions` | numero di porzioni |
-| `batchYieldQty`, `batchYieldUnit` | quantità prodotta (es. 5 l di fondo); serve quando la fiche è una sotto-ricetta |
-| `sellingPriceTtc`, `vatRatePct` | prezzo a porzione IVA inclusa; IVA (default 10) |
-| `ingredients[]` | righe, sotto |
-| `steps[]`, `equipment[]`, `allergens[]`, `notes` | procedimento, attrezzatura, allergeni (a mano), note |
-| `haccpProfiles[]`, `storageProfiles[]`, `labelHints` | § 4 |
+## Legacy fields
+`haccpProfiles`, `storageProfiles` and `labelHints` stay in the database, unreviewed. They are no longer shown or
+exported. Removing them is a separate step, with a backup and an explicit approval.
 
-### Riga ingrediente (`IngredientLine`)
-
-| Campo | Significato |
-|---|---|
-| `name`, `displayName` | nome del prodotto / nome mostrato |
-| `qty` | quantità **netta** in testo libero (« 200 g », « 1/2 kg », « 2 x 250 g »); letta da `parseQuantity` |
-| `note` | nota libera |
-| `supplier`, `supplierId`, `supplierProductId`, `supplierCode` | collegamento al catalogo |
-| `unitPrice`, `unitPriceUnit` | prezzo scritto nella riga, usato solo se il catalogo non dà un prezzo |
-| `subFicheId` | la riga è un'altra fiche (sotto-ricetta) |
-| `yieldPct` | resa utile dopo pulizia; costo = prezzo × `qty` ÷ (`yieldPct` / 100) |
-| `notCosted` | esclusa di proposito dal costo (acqua, sale): vale 0 e non rende il costo incompleto |
-
-## 3. Regole di calcolo
-
-Un solo codice per app e API: `src/utils/costing.ts`, `catalog.ts`, `subRecipeCosts.ts`, `ficheCostReport.ts`.
-
-1. **Prezzo di una riga**: il prodotto collegato (`supplierProductId`), altrimenti fornitore (id, o nome) + nome del prodotto, confrontati con `normalizeName` (minuscole, senza accenti né punteggiatura). Una sotto-ricetta usa il proprio costo unitario.
-2. **Unità**: conversioni dentro la stessa famiglia (kg/g, l/cl/ml, pc). Famiglie diverse → `unit_mismatch`, nessun costo.
-3. **Sotto-ricetta**: costo totale ÷ `batchYieldQty` (nell'unità della resa) o ÷ porzioni (`pc`). Cicli e più di 5 livelli sono segnalati, mai seguiti.
-4. **Fiche completa**: tutte le righe hanno un costo (o sono `notCosted`). Con un costo incompleto l'API non dà percentuali definitive.
-5. **Margine**: prezzo HT = TTC ÷ (1 + IVA/100); food cost % = costo porzione ÷ prezzo HT; coefficiente = prezzo HT ÷ costo porzione.
-
-Contratto della risposta: [`API.md`](API.md) § Contratto del food cost.
-
-## 4. HACCP, conservazione, etichette
-
-Decisione del 26 febbraio 2026, ancora valida:
-
-- **`storageProfiles`** è la fonte di verità per conservazione e DLC/DDM: `mode`, `tempMinC`/`tempMaxC`, `shelfLifeValue`/`shelfLifeUnit`, `dlcType`, `startPoint`; avanzati `allowedTransformations`, `source`.
-- **`haccpProfiles`** descrive il controllo di processo: `process`, `packaging`, `coreTempC`, `holdTimeMin`, `notes`. I campi di durata ripetuti qui sono ammessi ma non vanno usati per le etichette.
-- **`labelHints`** dà solo indicazioni di presentazione: `labelType`, `displayName`, `legalName`, `allergenDisplayMode`/`allergenManualText`, `defaultStorageProfileId` (deve esistere in `storageProfiles`), lotti, intervallo di temperatura, `qrTarget`, `templateHint`.
-
-Nell'editor i campi non essenziali stanno sotto « Afficher avancé ».
-
-## 5. Export JSON v1.1
-
-Busta: `export_version`, `exported_at`, `source_app`, `fiches[]`, `warnings[]`. Campi in snake_case, avvisi su numeri e date non leggibili e sul profilo di conservazione predefinito. Aggiunte compatibili: `ingredients[].sub_fiche_id`, `yield_pct`, `not_costed`; `batch_yield {value, unit}`, `selling_price {ttc, vat_rate_pct}`. Le fiche archiviate sono escluse dall'export verso CookOps.
-
-Fonte: `src/utils/exportV11.ts`. Uso da parte di CookOps: [`COOKOPS_INTEGRATION_CONTRACT.md`](COOKOPS_INTEGRATION_CONTRACT.md).
+## Decision log
+- 2026-02-26: `storageProfiles` canonical for shelf life (superseded).
+- 2026-12-25: single `foodSafety` block; labels leave Fiches; old profiles are not migrated.

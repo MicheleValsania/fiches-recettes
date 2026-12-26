@@ -119,7 +119,7 @@ const copies: Record<Lang, Copy> = {
     helpTitle: "Lavorare con le fiches",
     helpIntro: "Guide brevi per ritrovare subito il flusso corretto.",
     guides: [
-      { title: "Scheda tecnica", text: "Inserisci titolo, resa, ingredienti, procedure, allergeni e profili HACCP." },
+      { title: "Scheda tecnica", text: "Inserisci titolo, resa, ingredienti, procedure, allergeni, igiene e conservazione." },
       { title: "Fornitori e prezzi", text: "Crea il fornitore, aggiungi i prodotti e collega il prezzo unitario alla ricetta." },
       { title: "Food cost", text: "Le quantità e le unità determinano il costo totale e il costo per porzione." },
       { title: "Stampa ed export", text: "Controlla l'anteprima, poi stampa oppure genera PDF e JSON." },
@@ -141,7 +141,7 @@ const copies: Record<Lang, Copy> = {
     helpTitle: "Travailler avec les fiches",
     helpIntro: "Des guides courts pour retrouver immédiatement le bon parcours.",
     guides: [
-      { title: "Fiche technique", text: "Saisissez titre, rendement, ingrédients, procédures, allergènes et profils HACCP." },
+      { title: "Fiche technique", text: "Saisissez titre, rendement, ingrédients, procédures, allergènes, hygiène et conservation." },
       { title: "Fournisseurs et prix", text: "Créez le fournisseur, ajoutez ses produits et reliez le prix unitaire à la recette." },
       { title: "Food cost", text: "Les quantités et unités déterminent le coût total et le coût par portion." },
       { title: "Impression et export", text: "Contrôlez l'aperçu, puis imprimez ou générez les fichiers PDF et JSON." },
@@ -163,7 +163,7 @@ const copies: Record<Lang, Copy> = {
     helpTitle: "Working with recipe sheets",
     helpIntro: "Short guides that bring you back to the right workflow.",
     guides: [
-      { title: "Technical sheet", text: "Enter title, yield, ingredients, procedures, allergens and HACCP profiles." },
+      { title: "Technical sheet", text: "Enter title, yield, ingredients, procedures, allergens, hygiene and storage." },
       { title: "Suppliers and prices", text: "Create a supplier, add products and connect unit pricing to the recipe." },
       { title: "Food cost", text: "Quantities and units determine total cost and cost per portion." },
       { title: "Print and export", text: "Review the preview, then print or generate PDF and JSON files." },

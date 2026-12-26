@@ -1,4 +1,4 @@
-import type { FicheTechnique } from "../types/fiche";
+import type { FicheTechnique, FicheValidation } from "../types/fiche";
 import { API_BASE, apiFetch } from "./apiBase";
 import type { AuditEntry } from "./auditText";
 
@@ -92,6 +92,10 @@ export const setFicheArchived = (id: string, archived: boolean) =>
     "PATCH",
     { archived }
   );
+
+/** Valide « Hygiène et conservation » ; `fingerprint` : le contenu que la personne a sous les yeux. */
+export const validateFiche = async (id: string, fingerprint: string): Promise<FicheValidation> =>
+  (await sendJson<{ validation: FicheValidation }>(`/fiches/${encodeURIComponent(id)}/validate`, "POST", { fingerprint })).validation;
 
 // --- Membres et invitations (propriétaire et administrateurs) ---
 

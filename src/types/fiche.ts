@@ -80,6 +80,64 @@ export type LabelHints = {
   templateHint: string;
 };
 
+/** Étapes de la recette à contrôler (GBPH Restaurateur 2015). */
+export type SafetyControlType =
+  | "cooking"
+  | "cooling"
+  | "vacuum"
+  | "reheating"
+  | "hot_holding"
+  | "freezing"
+  | "thawing"
+  | "raw_fish";
+
+/** Les nombres restent du texte, comme saisis (« 2,5 ») ; lecture : safetyNumber (src/utils/foodSafety.ts). */
+export type SafetyControl = {
+  type: SafetyControlType;
+  /** Température à cœur. */
+  tempC?: string;
+  /** Cuisson : minutes de tenue à cœur. Autres contrôles : heures maximum. */
+  time?: string;
+  /** Cuisson sous vide ou à basse température : le bain et l'épaisseur comptent aussi. */
+  lowTemp?: boolean;
+  bathTempC?: string;
+  thicknessMm?: string;
+  fishProof?: "bought_frozen" | "farmed_proof" | "frozen_here";
+  /** Phrases modifiées par le chef ; absentes, le texte proposé s'affiche dans la langue de l'écran. */
+  check?: string;
+  action?: string;
+  /** Raison d'un réglage moins strict que le repère. */
+  reason?: string;
+};
+
+export type StorageMode = "FRESH" | "VACUUM" | "FROZEN" | "AMBIENT";
+
+export type StorageRule = {
+  mode: StorageMode;
+  tempMaxC: string;
+  duration: string;
+  unit: "hours" | "days" | "months";
+  /** D'où vient la durée ; "pending" = pas encore validée. */
+  source: "guide" | "lab" | "manufacturer" | "experience" | "pending" | "";
+  /** Référence de l'analyse ou du document du fabricant. */
+  proof?: string;
+  reason?: string;
+};
+
+export type FoodSafety = {
+  service: "immediate" | "advance" | "";
+  controls: SafetyControl[];
+  storage: StorageRule[];
+};
+
+/** Écrite uniquement par l'API (POST /api/fiches/:id/validate) ; celle envoyée par un client est ignorée. */
+export type FicheValidation = {
+  validatedAt: string;
+  validatedBy: string | null;
+  /** Empreinte du contenu validé : si elle ne correspond plus, la fiche est à vérifier de nouveau. */
+  fingerprint: string;
+};
+
 export type FicheTechnique = {
   id: string;
   title: string;
@@ -98,6 +156,9 @@ export type FicheTechnique = {
   equipment: string[];
   ingredients: IngredientLine[];
   steps: string[];
+  foodSafety?: FoodSafety;
+  validation?: FicheValidation;
+  /** Anciens blocs (avant décembre 2026) : gardés en base, plus affichés ni exportés. */
   haccpProfiles?: HaccpProfile[];
   storageProfiles?: StorageProfile[];
   labelHints?: LabelHints;

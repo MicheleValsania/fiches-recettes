@@ -1,6 +1,7 @@
-import type { FicheTechnique } from "../types/fiche";
-import type { Lang } from "../i18n";
-import { DEFAULT_VAT_RATE_PCT } from "./costing";
+import type { FicheTechnique, FoodSafety } from "../types/fiche.ts";
+import type { Lang } from "../i18n.ts";
+import { DEFAULT_VAT_RATE_PCT } from "./costing.ts";
+import { activeStorage, normalizeFoodSafety, reviewState, safetyNumber, type ReviewState } from "./foodSafety.ts";
 
 export type ExportWarning = {
   code: string;
@@ -20,15 +21,22 @@ type ExportStorageProfile = {
   notes: string | null;
 };
 
-type ExportLabelHints = {
-  label_type: "RAW_MATERIAL" | "PREPARATION" | "TRANSFORMATION" | "OPENED_PRODUCT" | null;
-  display_name: string | null;
-  allergen_display: { mode: "auto" | "manual" | "hide" | null; manual_text: string | null };
-  date_fields: { production_label: string | null; dlc_label: string | null };
-  lot_fields: { show_internal_lot: boolean; show_supplier_lot: boolean };
-  storage_display: { show_temp_range: boolean; default_storage_profile_id: string | null };
-  qr_target: "lot" | "fiche" | "none" | null;
-  template_hint: string | null;
+type ExportFoodSafety = {
+  service: "immediate" | "advance";
+  controls: Array<{
+    type: string;
+    core_temp_c: number | null;
+    time: number | null;
+    time_unit: "minutes" | "hours" | null;
+    low_temp: boolean;
+    bath_temp_c: number | null;
+    thickness_mm: number | null;
+    fish_proof: string | null;
+    check: string | null;
+    action: string | null;
+    reason: string | null;
+  }>;
+  shelf_life_sources: Array<{ storage_profile_id: string; source: string | null; proof: string | null }>;
 };
 
 type ExportFicheV11 = {
@@ -62,7 +70,11 @@ type ExportFicheV11 = {
   procedure_steps: string[];
   haccp_profiles: Array<Record<string, unknown>>;
   storage_profiles: ExportStorageProfile[];
-  label_hints: ExportLabelHints | null;
+  /** Toujours null : les étiquettes sont gérées dans CookOps. */
+  label_hints: null;
+  /** « Hygiène et conservation » : ce qu'il faut contrôler, et l'origine de chaque durée. */
+  food_safety: ExportFoodSafety | null;
+  review_status: ReviewState;
   warnings: ExportWarning[];
 };
 
@@ -129,81 +141,44 @@ function toIsoUtc(value: unknown, path: string, warnings: ExportWarning[]) {
   return date.toISOString();
 }
 
-function mapStorageProfiles(fiche: FicheTechnique, warnings: ExportWarning[]): ExportStorageProfile[] {
-  const validStartPoints = new Set([
-    "receipt_date",
-    "production_date",
-    "cooling_end",
-    "opening_date",
-    "thaw_date",
-    "freezing_date",
-  ]);
-  return (fiche.storageProfiles ?? []).map((profile, index) => {
-    const startPoint = profile.startPoint || null;
-    let normalizedStartPoint = startPoint;
-    if (startPoint && !validStartPoints.has(startPoint)) {
-      warnings.push({
-        code: "INVALID_START_POINT",
-        path: `storage_profiles[${index}].start_point`,
-        message: `Invalid start_point '${startPoint}'`,
-      });
-      normalizedStartPoint = null;
-    }
-    return {
-      id: profile.id?.trim() || `storage_${index + 1}`,
-      mode: profile.mode?.trim() || "",
-      dlc_type: profile.dlcType || null,
-      shelf_life: {
-        value: parseNumberOrNull(profile.shelfLifeValue, `storage_profiles[${index}].shelf_life.value`, warnings),
-        unit: profile.shelfLifeUnit || null,
-      },
-      temp_range_c: {
-        min: parseNumberOrNull(profile.tempMinC, `storage_profiles[${index}].temp_range_c.min`, warnings),
-        max: parseNumberOrNull(profile.tempMaxC, `storage_profiles[${index}].temp_range_c.max`, warnings),
-      },
-      start_point: normalizedStartPoint,
-      allowed_transformations: profile.allowedTransformations ?? [],
-      source: profile.source || "chef_defined",
-      notes: profile.notes?.trim() || null,
-    };
-  });
+/** Règles de conservation au format v1.1 : seulement « Hygiène et conservation », jamais les anciens profils. */
+function mapStorageProfiles(safety: FoodSafety | undefined): ExportStorageProfile[] {
+  return activeStorage(safety).map((rule, index) => ({
+    id: `storage_${index + 1}`,
+    mode: rule.mode,
+    dlc_type: rule.mode === "FROZEN" ? "DDM" : rule.mode === "AMBIENT" ? null : "DLC",
+    shelf_life: { value: safetyNumber(rule.duration), unit: rule.unit },
+    temp_range_c: { min: null, max: safetyNumber(rule.tempMaxC) },
+    start_point: "production_date",
+    allowed_transformations: [],
+    source: "chef_defined",
+    notes: rule.reason?.trim() || null,
+  }));
 }
 
-function mapLabelHints(fiche: FicheTechnique, storageProfiles: ExportStorageProfile[], warnings: ExportWarning[]): ExportLabelHints | null {
-  const hints = fiche.labelHints;
-  if (!hints) return null;
-
-  let defaultStorageProfileId = hints.defaultStorageProfileId?.trim() || null;
-  if (defaultStorageProfileId && !storageProfiles.some((profile) => profile.id === defaultStorageProfileId)) {
-    warnings.push({
-      code: "LABEL_DEFAULT_STORAGE_PROFILE_NOT_FOUND",
-      path: "label_hints.storage_display.default_storage_profile_id",
-      message: `default_storage_profile_id not found: ${defaultStorageProfileId}`,
-    });
-    defaultStorageProfileId = null;
-  }
-
+function mapFoodSafety(safety: FoodSafety | undefined): ExportFoodSafety | null {
+  if (!safety?.service) return null;
+  const orNull = (value: string | undefined) => value?.trim() || null;
   return {
-    label_type: hints.labelType || null,
-    display_name: hints.displayName?.trim() || null,
-    allergen_display: {
-      mode: hints.allergenDisplayMode || null,
-      manual_text: hints.allergenManualText?.trim() || null,
-    },
-    date_fields: {
-      production_label: hints.productionLabel?.trim() || null,
-      dlc_label: hints.dlcLabel?.trim() || null,
-    },
-    lot_fields: {
-      show_internal_lot: !!hints.showInternalLot,
-      show_supplier_lot: !!hints.showSupplierLot,
-    },
-    storage_display: {
-      show_temp_range: !!hints.showTempRange,
-      default_storage_profile_id: defaultStorageProfileId,
-    },
-    qr_target: hints.qrTarget || null,
-    template_hint: hints.templateHint?.trim() || null,
+    service: safety.service,
+    controls: safety.controls.map((control) => ({
+      type: control.type,
+      core_temp_c: safetyNumber(control.tempC),
+      time: safetyNumber(control.time),
+      time_unit: orNull(control.time) === null ? null : control.type === "cooking" ? "minutes" : "hours",
+      low_temp: Boolean(control.lowTemp),
+      bath_temp_c: control.lowTemp ? safetyNumber(control.bathTempC) : null,
+      thickness_mm: safetyNumber(control.thicknessMm),
+      fish_proof: control.fishProof ?? null,
+      check: orNull(control.check),
+      action: orNull(control.action),
+      reason: orNull(control.reason),
+    })),
+    shelf_life_sources: activeStorage(safety).map((rule, index) => ({
+      storage_profile_id: `storage_${index + 1}`,
+      source: rule.source || null,
+      proof: orNull(rule.proof),
+    })),
   };
 }
 
@@ -229,11 +204,12 @@ function mapFicheToExportV11(fiche: FicheTechnique, language: Lang, globalWarnin
     });
   }
 
-  const storageProfiles = mapStorageProfiles(fiche, warnings);
-  const labelHints = mapLabelHints(fiche, storageProfiles, warnings);
+  const safety = normalizeFoodSafety(fiche.foodSafety);
+  const storageProfiles = mapStorageProfiles(safety);
   const portions = parseNumberOrNull(fiche.portions, "portions", warnings);
 
-  if (storageProfiles.length === 0) {
+  // Un plat servi tout de suite n'a pas de conservation : rien à signaler.
+  if (storageProfiles.length === 0 && safety?.service !== "immediate") {
     warnings.push({
       code: "MISSING_STORAGE_PROFILES",
       path: "storage_profiles",
@@ -275,26 +251,12 @@ function mapFicheToExportV11(fiche: FicheTechnique, language: Lang, globalWarnin
         ? { ttc: fiche.sellingPriceTtc, vat_rate_pct: fiche.vatRatePct ?? DEFAULT_VAT_RATE_PCT }
         : null,
     procedure_steps: fiche.steps ?? [],
-    haccp_profiles: (fiche.haccpProfiles ?? []).map((profile, index) => ({
-      id: `haccp_${index + 1}`,
-      process: profile.process,
-      applies_to: "preparation",
-      params: {
-        temp_min_c: parseNumberOrNull(profile.tempMinC, `haccp_profiles[${index}].params.temp_min_c`, warnings),
-        temp_max_c: parseNumberOrNull(profile.tempMaxC, `haccp_profiles[${index}].params.temp_max_c`, warnings),
-        temp_target_c: parseNumberOrNull(profile.coreTempC, `haccp_profiles[${index}].params.temp_target_c`, warnings),
-        time_target_min: parseNumberOrNull(profile.holdTimeMin, `haccp_profiles[${index}].params.time_target_min`, warnings),
-        shelf_life_value: parseNumberOrNull(profile.shelfLifeValue, `haccp_profiles[${index}].params.shelf_life_value`, warnings),
-        shelf_life_unit: profile.shelfLifeUnit || null,
-        dlc_type: profile.dlcType || null,
-        start_point: profile.startPoint || null,
-        packaging: profile.packaging || null,
-      },
-      controls: [],
-      notes: profile.notes?.trim() || null,
-    })),
+    haccp_profiles: [],
     storage_profiles: storageProfiles,
-    label_hints: labelHints,
+    // Étiquettes : gérées dans CookOps.
+    label_hints: null,
+    food_safety: mapFoodSafety(safety),
+    review_status: reviewState(fiche),
     warnings,
   };
 }

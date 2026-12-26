@@ -784,21 +784,271 @@
   gap: 12px;
 }
 
-.haccp-card {
-  border: 1px solid rgba(15, 23, 42, 0.08);
+/* Hygiène et conservation (FoodSafetySection), allergènes (AllergenPicker). */
+.fs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.haccp-grid {
+.fs h3,
+.fs h4,
+.fs p {
+  margin: 0;
+}
+
+.fs-hint {
+  color: #52607a;
+  font-size: 14px;
+}
+
+.fs-question {
+  margin-top: 12px !important;
+  font-size: 16px;
+}
+
+.fs-choices {
   display: grid;
-  grid-template-columns: repeat(5, minmax(120px, 1fr));
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.fs-choice,
+.fs-chip,
+.fs-closed {
+  border: 1px solid rgba(15, 23, 42, 0.2);
+  background: white;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.fs-choice {
+  border-radius: 14px;
+  padding: 12px;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.fs-choice span {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  color: #52607a;
+}
+
+.fs-chips {
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
-.haccp-grid-note {
+.fs-chip {
+  min-height: 40px;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.fs-choice[aria-pressed="true"],
+.fs-chip[aria-pressed="true"] {
+  border-color: #c2410c;
+  background: #fff3e8;
+  box-shadow: inset 0 0 0 1px #c2410c;
+}
+
+.fs-chip[aria-pressed="true"]::before {
+  content: "✓ " / "";
+}
+
+.fs-choice:focus-visible,
+.fs-chip:focus-visible,
+.fs-closed:focus-visible,
+.fs-link:focus-visible {
+  outline: 3px solid #fb923c;
+  outline-offset: 2px;
+}
+
+.fs-closed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  border-radius: 14px;
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 14px;
+}
+
+.fs-closed-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fs-closed-text strong {
+  display: block;
+}
+
+.fs-mark {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
   display: grid;
-  grid-template-columns: 1fr auto;
+  place-items: center;
+  font-weight: 700;
+  background: #e8f6ec;
+  color: #166534;
+}
+
+.fs-mark--missing {
+  background: #fff1cc;
+  color: #92400e;
+}
+
+.fs-closed-edit,
+.fs-link {
+  color: #c2410c;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.fs-link {
+  align-self: flex-start;
+  min-height: 40px;
+  border: 0;
+  background: none;
+  padding: 6px 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.fs-card {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.fs-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.fs-badge {
+  border-radius: 8px;
+  padding: 2px 8px;
+  background: #eef1f6;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fs-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 10px;
+}
+
+.fs-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.fs-field .input {
+  width: 100%;
+  min-height: 42px;
+  font-weight: 500;
+}
+
+.fs-field--wide {
+  grid-column: 1 / -1;
+}
+
+.fs-sentences {
+  font-size: 14px;
+}
+
+.fs-done {
+  align-self: flex-start;
+}
+
+.fs-tip,
+.fs-end {
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #fff1cc;
+  color: #78350f;
+  font-size: 14px;
+}
+
+.fs-end {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin-top: 8px;
+}
+
+.fs-end strong {
+  font-size: 16px;
+}
+
+.fs-end ul,
+.fs-unknown {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.fs-unknown button {
+  margin-left: 8px;
+}
+
+.fs-end--ok {
+  background: #e8f6ec;
+  color: #166534;
+}
+
+.fs-validate {
+  min-height: 46px;
+}
+
+.fs-validate:disabled {
+  background: #d6d3d1;
+  color: #44403c;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.fs-state {
+  display: inline-block;
+  margin-left: 8px;
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
+  background: #fff1cc;
+  color: #78350f;
+}
+
+.fs-state--validated {
+  background: #e8f6ec;
+  color: #166534;
+}
+
+.preview-safety-service {
+  margin: 0 0 4px;
 }
 
 .field-checkbox {
@@ -1029,12 +1279,6 @@
 .section-header h3 {
   margin: 0;
   font-size: 16px;
-}
-
-.section-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .field {
@@ -1945,16 +2189,10 @@
   .grid-single {
     grid-template-columns: minmax(0, 1fr) 44px;
   }
-  /* Même grille pour les cases à cocher de l'étiquette : une par ligne. */
-  .grid-single > .field-checkbox {
-    grid-column: 1 / -1;
-  }
-  /* HACCP, conservation, étiquette : 5 colonnes de 120 px minimum débordaient de l'écran. */
-  .haccp-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .haccp-grid-note {
-    grid-template-columns: 1fr;
+  /* 16 px : en dessous, un iPhone agrandit la page quand on touche un champ. */
+  .fs-field .input {
+    min-height: 46px;
+    font-size: 16px;
   }
 
   /* Aperçu : la fiche suit la largeur de l'écran au lieu d'une feuille A4 coupée à droite. */

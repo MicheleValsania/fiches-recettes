@@ -1,6 +1,6 @@
 ﻿# Roadmap
 
-Ultimo aggiornamento: 11 dicembre 2026
+Ultimo aggiornamento: 26 dicembre 2026
 
 Ordine deciso. Ogni passo è una PR verso `main` con i suoi test; il successivo parte con il precedente unito e la CI verde. Riferimento per l'MCP: *Specifica MCP v1.3* (Claude Docs, fuori dal repository), sezioni 9 e 10.
 

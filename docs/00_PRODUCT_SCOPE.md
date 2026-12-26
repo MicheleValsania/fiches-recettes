@@ -25,7 +25,7 @@ Fiches Recettes è lo strumento di cucina per scrivere le fiche tecniche e saper
 
 ## Nel perimetro
 
-- Fiche tecniche complete: ingredienti, procedimento, sotto-ricette, rese, allergeni, attrezzatura, conservazione, HACCP, indicazioni per le etichette.
+- Fiche tecniche complete: ingredienti, procedimento, sotto-ricette, rese, allergeni, attrezzatura, igiene e conservazione (le etichette sono in CookOps).
 - Fornitori, prodotti, prezzi, storico e avvisi di variazione; import CSV.
 - Food cost, prezzo di vendita, margine; stampa A4 e PDF.
 - Multi-stabilimento, account personali, ruoli, inviti, registro delle operazioni.
