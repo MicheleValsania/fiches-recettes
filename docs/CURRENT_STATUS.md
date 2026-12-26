@@ -11,7 +11,7 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 - Frontend: <https://fiches.chefside.fr> (Netlify)
 - API e PostgreSQL: Railway, EU West
 - E-mail: Resend (`mail.chefside.fr`)
-- Server MCP v0 (`mcp-server/`, sola lettura, 7 tool): servizio Railway `fiches-mcp`, collegato a claude.ai per l'uso in cucina (runbook § 2)
+- Server MCP 0.3.0 (`mcp-server/`, 7 tool di lettura; 3 di proposta con token « Lecture + propositions »): servizio Railway `fiches-mcp`, collegato a claude.ai per l'uso in cucina (runbook § 2)
 
 ## Funzioni
 
@@ -56,7 +56,9 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 - Ruolo riletto a ogni richiesta: rimozione o declassamento immediati.
 - Inviti e link di nuova password: solo l'hash in base, monouso; limiti di tentativi su login, inviti, password.
 - **Registro delle operazioni** (`audit_log`): membri, password, eliminazioni, archiviazioni, fusioni, rinomine, prezzi (manuali, CSV, CookOps), parametri, script `membres:*`. Scritto nella transazione dell'operazione, non modificabile, letto da owner/admin, cancellato dopo 12 mesi.
-- **Token personali MCP** (`frm_…`): mostrati una volta, solo hash in base, scope `read` / `read + propose`, scadenza 30–365 giorni (default 90), max 10 attivi per persona, revoca; creazione e revoca nel registro. Validi solo tramite `POST /api/mcp/exchange` (secret `MCP_SERVER_SECRET`, vuoto = spento), che rilascia una credenziale di 5 minuti (`aud = fiches-api`, `via = mcp`). La credenziale legge solo un elenco chiuso di route, nessuna scrittura; token e ruolo riletti a ogni richiesta. Dettaglio: [`API.md`](API.md).
+- **Token personali MCP** (`frm_…`): mostrati una volta, solo hash in base, scope `read` / `read + propose`, scadenza 30–365 giorni (default 90), max 10 attivi per persona, revoca; creazione e revoca nel registro. Validi solo tramite `POST /api/mcp/exchange` (secret `MCP_SERVER_SECRET`, vuoto = spento), che rilascia una credenziale di 5 minuti (`aud = fiches-api`, `via = mcp`). La credenziale legge solo un elenco chiuso di route e, con `propose`, crea proposte; nessuna scrittura diretta; token e ruolo riletti a ogni richiesta. Dettaglio: [`API.md`](API.md).
+- **Proposte** (`proposals`): modifiche di una fiche preparate da un'IA, applicate solo dal clic di una persona nell'app (pannello « Propositions »); valide 7 giorni; prezzi, collegamenti, eliminazioni e validazione esclusi; decisioni nel registro con canale e nome del token.
+- **Conflitti di salvataggio**: `fiches.revision`; se la fiche è cambiata altrove, la persona sceglie quale versione tenere. Gli aggiornamenti automatici di prezzi e nomi non cambiano la revisione.
 - Accesso storico con password condivisa **disattivato** (`LEGACY_LOGIN_ENABLED=false`).
 - Connessioni Postgres chiuse lato server gestite senza fermare l'API.
 

@@ -3,27 +3,17 @@ import { z } from "zod";
 // Une seule normalisation des noms pour l'application, l'API, les scripts et ce serveur
 // (Spécification MCP v1.3, §4.2) : même fichier, importé tel quel (Node ≥ 22.18).
 import { normalizeName } from "../../src/utils/nameMatch.ts";
+import { READ_ONLY, fail, id, ok } from "./toolHelpers.js";
 
 // Outils v0, lecture seule (Spécification MCP v1.3, §6.1). Aucun calcul ici : chaque outil lit
 // l'API Express avec la credential de la personne, filtre ou met en forme, et rend le résultat.
 // get_cost_impact et build_order_list : calculs faits par Express (server/planning.js), jamais ici.
 
-const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 
-const id = (label) => z.string().trim().min(1).max(100).describe(label);
 const query = z.string().trim().max(120).optional().describe("Texte à chercher (accents, casse et ponctuation ignorés).");
 const limit = z.number().int().min(1).max(MAX_LIMIT).optional().describe(`Nombre maximal de résultats (défaut ${DEFAULT_LIMIT}).`);
-
-function ok(data) {
-  return { content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data };
-}
-
-function fail(error) {
-  const { status: _status, ...payload } = error;
-  return { content: [{ type: "text", text: JSON.stringify(payload) }], structuredContent: payload, isError: true };
-}
 
 const matches = (needle) => {
   const normalized = needle ? normalizeName(needle) : "";
@@ -89,17 +79,20 @@ export function registerReadTools(server, api) {
     {
       title: "Lire une fiche technique et son food cost",
       description:
-        "Fiche complète (ingrédients, procédé, portions, prix de vente) et food cost calculé par Fiches. Si food_cost.complete est false, food_cost_pct est null : utiliser minimum_food_cost_pct comme borne inférieure et lire incomplete[] (données manquantes) ; not_costed[] liste les lignes volontairement à 0 (eau, sel), qui ne sont pas des manques.",
+        "Fiche complète (ingrédients, procédé, portions, prix de vente, hygiène) et food cost calculé par Fiches. review.status dit si une personne a validé la fiche (validated, changed : modifiée depuis, to_review) et review.issues ce qui manque pour la valider. Si food_cost.complete est false, food_cost_pct est null : utiliser minimum_food_cost_pct comme borne inférieure et lire incomplete[] (données manquantes) ; not_costed[] liste les lignes volontairement à 0 (eau, sel), qui ne sont pas des manques.",
       inputSchema: { fiche_id: id("Identifiant de la fiche (list_fiches).") },
       annotations: READ_ONLY,
     },
     async ({ fiche_id }) => {
       const path = `/fiches/${encodeURIComponent(fiche_id)}`;
-      const [fiche, costing] = await Promise.all([api.get(path), api.get(`${path}/costing`)]);
+      const [fiche, costing, review] = await Promise.all([api.get(path), api.get(`${path}/costing`), api.get(`${path}/review`)]);
       if (!fiche.ok) return fail(fiche);
       if (!costing.ok) return fail(costing);
+      if (!review.ok) return fail(review);
       const { ok: _ok, ...contract } = costing.data;
-      return ok({ fiche: fiche.data, costing: contract });
+      // Anciens blocs, jamais relus : une IA pourrait les prendre pour des durées et des températures validées.
+      const { haccpProfiles: _haccp, storageProfiles: _storage, labelHints: _labels, ...data } = fiche.data;
+      return ok({ fiche: data, costing: contract, review: { status: review.data.review_status, issues: review.data.issues } });
     }
   );
 

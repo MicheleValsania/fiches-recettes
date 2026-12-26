@@ -12,8 +12,8 @@ import { withTransaction } from "./transaction.js";
 //   établissement. Montrés une seule fois : seule l'empreinte SHA-256 est gardée (comme les invitations).
 // - Valables uniquement auprès du serveur MCP. Celui-ci les échange contre une credential interne
 //   de 5 minutes (POST /api/mcp/exchange) ; l'API refuse un jeton `frm_` présenté directement.
-// - Scopes : `read`, ou `read` + `propose`. Un viewer n'obtient jamais `propose`. Aujourd'hui
-//   `propose` n'ouvre aucune route : les propositions arrivent avec la v1.
+// - Scopes : `read`, ou `read` + `propose`. Un viewer n'obtient jamais `propose`.
+//   `propose` permet de créer des propositions, qu'une personne approuve dans Fiches ; jamais d'écrire.
 // - Révocation, expiration et suppression du compte valent dès la requête suivante
 //   (server/sessionAccess.js relit le jeton à chaque appel).
 //
@@ -51,6 +51,7 @@ const MCP_READ_ROUTES = [
   ["GET", /^\/fiches$/],
   ["GET", /^\/fiches\/[^/]+$/],
   ["GET", /^\/fiches\/[^/]+\/costing$/],
+  ["GET", /^\/fiches\/[^/]+\/review$/],
   ["POST", /^\/costing\/preview$/], // calcul sans écriture
   ["GET", /^\/suppliers$/],
   ["GET", /^\/suppliers\/[^/]+\/products$/],
@@ -64,6 +65,14 @@ const MCP_READ_ROUTES = [
   ["GET", /^\/sites$/],
 ];
 
+// Avec le scope `propose` : créer une proposition et suivre les siennes. Approuver ou refuser n'est pas ici
+// et ne doit jamais y entrer : la décision appartient à une personne, dans Fiches (server/proposals.js).
+const MCP_PROPOSE_ROUTES = [
+  ["POST", /^\/proposals$/],
+  ["GET", /^\/proposals$/],
+  ["GET", /^\/proposals\/[^/]+$/],
+];
+
 /**
  * Contrôle d'accès d'une credential MCP. Le scope l'emporte sur le rôle : un rédacteur connecté
  * avec un jeton `read` ne peut rien écrire. Renvoie null si la requête est permise.
@@ -72,8 +81,11 @@ export function mcpAccessError(method, path, scopes) {
   const verb = method === "HEAD" ? "GET" : method;
   if (!(scopes ?? []).includes("read")) return { status: 403, code: "scope_missing", message: "Scope read required." };
   if (MCP_READ_ROUTES.some(([allowedMethod, pattern]) => allowedMethod === verb && pattern.test(path))) return null;
+  if (MCP_PROPOSE_ROUTES.some(([allowedMethod, pattern]) => allowedMethod === verb && pattern.test(path))) {
+    return scopes.includes("propose") ? null : { status: 403, code: "scope_missing", message: "Scope propose required." };
+  }
   if (verb === "GET") return { status: 403, code: "forbidden", message: "This resource is not available to AI connections." };
-  // Aucune écriture directe : les écritures passeront par des propositions approuvées dans Fiches (v1).
+  // Aucune écriture directe : les écritures passent par des propositions approuvées dans Fiches.
   return scopes.includes("propose")
     ? { status: 403, code: "forbidden", message: "Direct writes are not allowed; use a proposal." }
     : { status: 403, code: "scope_missing", message: "Scope propose required." };

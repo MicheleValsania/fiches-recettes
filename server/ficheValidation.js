@@ -7,21 +7,36 @@
 //   ne peut pas déclarer une fiche validée.
 // - Une credential MCP n'a pas accès à cette route (server/mcpTokens.js, liste fermée).
 
-import { foodSafetyIssues, normalizeFoodSafety, safetyFingerprint } from "../src/utils/foodSafety.ts";
+import { foodSafetyIssues, normalizeFoodSafety, reviewState, safetyFingerprint } from "../src/utils/foodSafety.ts";
 import { auditFor } from "./audit.js";
 import { sendError } from "./http.js";
 import { withTransaction } from "./transaction.js";
 
 /** Fiche à enregistrer : bloc d'hygiène relu champ par champ, validation reprise de la base seulement. */
 export function ficheDataForSave(body, previous) {
-  const { validation: _ignored, foodSafety, ...data } = body;
+  const { validation: _ignored, revision: _revision, foodSafety, ...data } = body;
   const safety = normalizeFoodSafety(foodSafety);
   if (safety) data.foodSafety = safety;
   if (previous?.validation) data.validation = previous.validation;
   return data;
 }
 
+/** Accord de la personne connectée sur ce contenu précis. */
+export async function buildValidation(client, req, data) {
+  const { rows } = await client.query("SELECT COALESCE(NULLIF(display_name, ''), email) AS name FROM app_users WHERE id = $1", [
+    req.auth?.userId ?? null,
+  ]);
+  return { validatedAt: new Date().toISOString(), validatedBy: rows[0]?.name ?? null, fingerprint: safetyFingerprint(data) };
+}
+
 export function registerFicheValidationRoutes({ route, pool, tenantId, managerRoles }) {
+  // État et manques de la fiche enregistrée, calculés ici pour le serveur MCP (qui ne calcule rien).
+  route("get", "/api/fiches/:id/review", async (req, res) => {
+    const { rows } = await pool.query("SELECT data FROM fiches WHERE id = $1 AND tenant_id = $2", [req.params.id, tenantId(req)]);
+    if (!rows[0]) return sendError(res, 404, "not_found", "Fiche not found.");
+    res.json({ ok: true, review_status: reviewState(rows[0].data), issues: foodSafetyIssues(rows[0].data) });
+  });
+
   route("post", "/api/fiches/:id/validate", async (req, res) => {
     if (!managerRoles.has(req.auth?.role)) {
       return sendError(res, 403, "manager_only", "Only an owner or an administrator can validate a fiche.");
@@ -43,11 +58,7 @@ export function registerFicheValidationRoutes({ route, pool, tenantId, managerRo
       if (issues.length) {
         return { status: 400, code: "validation_error", message: "The fiche is not complete.", details: { issues } };
       }
-      const { rows: users } = await client.query(
-        "SELECT COALESCE(NULLIF(display_name, ''), email) AS name FROM app_users WHERE id = $1",
-        [req.auth?.userId ?? null]
-      );
-      const validation = { validatedAt: new Date().toISOString(), validatedBy: users[0]?.name ?? null, fingerprint };
+      const validation = await buildValidation(client, req, data);
       await client.query("UPDATE fiches SET data = jsonb_set(data, '{validation}', $3::jsonb) WHERE id = $1 AND tenant_id = $2", [
         req.params.id,
         tenant,

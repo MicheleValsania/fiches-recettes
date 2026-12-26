@@ -158,6 +158,8 @@ export type FicheTechnique = {
   steps: string[];
   foodSafety?: FoodSafety;
   validation?: FicheValidation;
+  /** Version lue en base, renvoyée à l'enregistrement pour détecter un conflit ; jamais écrite dans la fiche. */
+  revision?: number;
   /** Anciens blocs (avant décembre 2026) : gardés en base, plus affichés ni exportés. */
   haccpProfiles?: HaccpProfile[];
   storageProfiles?: StorageProfile[];
