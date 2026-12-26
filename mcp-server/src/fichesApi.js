@@ -88,7 +88,7 @@ export function createFichesApi({ apiUrl, serverSecret, requestTimeoutMs = 10_00
     }
     return {
       get: (path) => send(path),
-      /** POST de calcul seulement (impact, liste d'achat) : Express refuse toute écriture à la credential MCP. */
+      /** POST de calcul ou de proposition : Express refuse toute écriture directe à la credential MCP. */
       post: (path, body) => send(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
     };
   }

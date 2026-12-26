@@ -39,7 +39,7 @@ Ordine deciso. Ogni passo è una PR verso `main` con i suoi test; il successivo 
 - Sezione personale **« Connexions IA »** accessibile a ogni membro (oggi il pannello è in Paramètres, aperto solo a owner e admin; l'API accetta già i token di editor e viewer).
 
 - ~~Tabella `proposals`, pannello « Propositions », decisioni nel registro con canale `mcp`~~. Rispetto alla specifica v1.3, deciso il 26/12/2026: proposte valide 7 giorni invece di 15 minuti, e approvazione con un clic in Fiches che applica subito (niente codice monouso né `confirm_proposal`).
-- Tool di proposta: modifica di una fiche per prima; prezzi, prodotti, collegamenti e nuove fiche dopo l'uso reale. Poi OAuth 2.1 per l'onboarding senza segreti.
+- ~~Tool `propose_update_fiche`, `list_proposals`, `get_proposal`~~ (server 0.3.0). Prossimi: prezzi, prodotti, collegamenti e nuove fiche dopo l'uso reale. Poi OAuth 2.1 per l'onboarding senza segreti.
 
 ## Debito di sicurezza (prima di aprire l'MCP ai clienti)
 

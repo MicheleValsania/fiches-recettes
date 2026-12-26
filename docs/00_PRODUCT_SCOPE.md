@@ -30,7 +30,7 @@ Fiches Recettes è lo strumento di cucina per scrivere le fiche tecniche e saper
 - Food cost, prezzo di vendita, margine; stampa A4 e PDF.
 - Multi-stabilimento, account personali, ruoli, inviti, registro delle operazioni.
 - Integrazione CookOps (prezzi da fattura, codici prodotto) ed export verso Traccia/CookOps (JSON v1.1).
-- In arrivo: accesso da un'IA del cliente tramite MCP (Specifica v1.3), prima in sola lettura.
+- In arrivo: accesso da un'IA del cliente tramite MCP (Specifica v1.3): lettura, e proposte di modifica approvate da una persona.
 
 ## Fuori dal perimetro
 

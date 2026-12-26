@@ -1,8 +1,8 @@
 {
   "name": "fiches-recettes-mcp",
   "private": true,
-  "version": "0.2.0",
-  "description": "Serveur MCP de Fiches Recettes (v0, lecture seule). Spécification MCP v1.3.",
+  "version": "0.3.0",
+  "description": "Serveur MCP de Fiches Recettes (lecture et propositions). Spécification MCP v1.3.",
   "type": "module",
   "engines": {
     "node": ">=22.18"
