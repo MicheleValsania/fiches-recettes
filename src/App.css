@@ -568,7 +568,8 @@
 .onboarding-paths small { font-size: 12px; font-weight: 700; color: #7a650c; }
 
 /* Voile léger : on fait l'étape pendant que le parcours la montre. */
-[data-tour] { scroll-margin-top: 140px; }
+/* Sous le menu fixe (131 px à l'écran) ; la marge est réduite par --ui-scale, d'où 200. */
+[data-tour] { scroll-margin-top: 200px; }
 /* De la place en bas : le dernier bloc de la page remonte au-dessus de la carte. */
 body:has(.tour-layer) { padding-bottom: 60vh; }
 .tour-layer { position: fixed; z-index: 70; inset: 0; pointer-events: none; }

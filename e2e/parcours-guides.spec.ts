@@ -43,7 +43,9 @@ for (const [device, use] of [["ordinateur", {}], ["téléphone", { ...phone }]] 
               // Le bouton à toucher doit rester libre, pas seulement le titre du bloc.
               if (title.startsWith("Faire corriger") && step === 1) {
                 const button = await page.getByRole("button", { name: "Créer le jeton" }).boundingBox();
-                return Boolean(button && card && button.y >= 0 && button.y + button.height < card.y);
+                const menu = await page.locator("header").first().boundingBox();
+                const sticky = device === "ordinateur" && menu ? menu.y + menu.height : 0;
+                return Boolean(spot && button && card && spot.y >= sticky && button.y + button.height < card.y);
               }
               return Boolean(spot && card && (spot.y + 20 < card.y || spot.x + 20 < card.x) && spot.y >= 0);
             }, { message: `${title}, étape ${step} : visible hors de la carte` })
