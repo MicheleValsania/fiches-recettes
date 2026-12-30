@@ -561,14 +561,20 @@
 .onboarding-help { padding-top: 24px; }
 .onboarding-help h2 { margin: 0; font: 700 30px "Fraunces Variable", serif; }
 .onboarding-help > p { margin: 8px 0 24px; color: #6b7d75; line-height: 1.55; }
-.onboarding-help details { border-top: 1px solid rgba(24, 54, 47, 0.18); }
-.onboarding-help details:last-child { border-bottom: 1px solid rgba(24, 54, 47, 0.18); }
-.onboarding-help summary { padding: 17px 2px; font-weight: 800; cursor: pointer; }
-.onboarding-help details p { margin: -4px 0 18px; color: #5e7169; line-height: 1.6; }
+.onboarding-paths { display: grid; gap: 10px; }
+.onboarding-paths button { display: grid; gap: 4px; padding: 14px; border: 1px solid rgba(24, 54, 47, 0.2); text-align: left; color: #18362f; background: rgba(255, 255, 255, 0.58); cursor: pointer; }
+.onboarding-paths strong { font-size: 15px; }
+.onboarding-paths span { font-size: 14px; line-height: 1.45; color: #4f625a; }
+.onboarding-paths small { font-size: 12px; font-weight: 700; color: #7a650c; }
 
+/* Voile léger : on fait l'étape pendant que le parcours la montre. */
+/* Sous le menu fixe (131 px à l'écran) ; la marge est réduite par --ui-scale, d'où 200. */
+[data-tour] { scroll-margin-top: 200px; }
+/* De la place en bas : le dernier bloc de la page remonte au-dessus de la carte. */
+body:has(.tour-layer) { padding-bottom: 60vh; }
 .tour-layer { position: fixed; z-index: 70; inset: 0; pointer-events: none; }
-.tour-dim { position: absolute; inset: 0; background: rgba(8, 24, 20, 0.72); }
-.tour-spotlight { position: fixed; border: 3px solid #f4bd22; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(8, 24, 20, 0.72), 0 0 0 7px rgba(244, 189, 34, 0.22); transition: inset 220ms ease, width 220ms ease, height 220ms ease; }
+.tour-dim { position: absolute; inset: 0; background: rgba(8, 24, 20, 0.34); }
+.tour-spotlight { position: fixed; border: 3px solid #f4bd22; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(8, 24, 20, 0.34), 0 0 0 7px rgba(244, 189, 34, 0.22); transition: inset 220ms ease, width 220ms ease, height 220ms ease; }
 .tour-card { position: fixed; right: 24px; bottom: 24px; width: min(430px, calc(100vw - 32px)); padding: 25px; border: 1px solid #18362f; color: #18362f; background: #fffdf7; box-shadow: 9px 9px 0 #b9d437; pointer-events: auto; }
 .tour-counter { color: #8a730f; font-size: 11px; font-weight: 900; letter-spacing: 0.12em; }
 .tour-card h2 { margin: 12px 0 8px; font: 700 29px "Fraunces Variable", serif; }
@@ -584,10 +590,10 @@
   .onboarding-launcher { right: 14px; bottom: 14px; }
   .onboarding-launcher strong { display: none; }
   .onboarding-panel { width: 100%; padding: 22px 18px; }
-  .tour-card { right: 16px; bottom: 16px; padding: 20px; }
-  .tour-card h2 { font-size: 25px; }
-  .tour-actions { align-items: stretch; flex-direction: column; }
-  .tour-actions > div { justify-content: flex-end; }
+  [data-tour] { scroll-margin-top: 90px; }
+  .tour-card { right: 12px; bottom: 12px; width: calc(100vw - 24px); padding: 14px 16px; box-shadow: 0 5px 0 #b9d437; }
+  .tour-card h2 { margin: 6px 0 4px; font-size: 21px; }
+  .tour-card p { margin-bottom: 10px; line-height: 1.45; }
 }
 
 .compact-toggle {
@@ -686,17 +692,6 @@
   text-align: center;
   font-size: 12px;
   color: var(--muted);
-}
-
-.mode-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: rgba(15, 118, 110, 0.12);
-  color: #0f172a;
-  font-size: 12px;
-  font-weight: 600;
 }
 
 .toolbar-hint {

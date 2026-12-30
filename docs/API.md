@@ -127,7 +127,7 @@ Regole e stati: [`COOKOPS_INTEGRATION_CONTRACT.md`](COOKOPS_INTEGRATION_CONTRACT
 | GET | `/account/mcp-tokens` | utente (anche viewer) | propri token attivi o scaduti (mai il segreto, solo `frm_xxxxxx…`), `allowedScopes`, `allowedDays` |
 | POST | `/account/mcp-tokens` | utente (anche viewer) | `{ name, scopes: ["read"] o ["read","propose"], expiresInDays: 30/90/180/365 }` (default 90); token restituito **una volta**; max 10 attivi; viewer solo `read`; registro |
 | DELETE | `/account/mcp-tokens/:id` | utente | revoca immediata del proprio token; registro |
-| GET / PUT | `/onboarding` | utente | avanzamento dei primi passi |
+| GET / PUT | `/onboarding` | utente | avanzamento dei primi passi (tappe ammesse: `onboardingStepIds` in `server/index.js`) |
 | POST | `/reset` | – | registrata solo con `ALLOW_DB_RESET=true` + header `X-Reset-Token` |
 
 ## Contratto del food cost (`/fiches/:id/costing`, `/costing/preview`)

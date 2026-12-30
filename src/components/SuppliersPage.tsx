@@ -127,7 +127,7 @@ export function SuppliersPage({
 
       <div className="library-list">
         {filtered.length === 0 ? (
-          <div className="library-empty">{t(lang, "app.noSuppliers")}</div>
+          <div className="library-empty">{t(lang, suppliers.length ? "app.noResults" : "app.noSuppliers")}</div>
         ) : (
           filtered.map((supplier) => (
             <div key={supplier.id} className="library-card library-card--row">

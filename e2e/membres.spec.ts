@@ -27,7 +27,7 @@ test("inviter un rédacteur : lien unique, création du compte, puis gestion dep
   await guestPage.getByLabel("Nom et prénom").fill("Léo Commis");
   await guestPage.getByLabel("Mot de passe").fill("mot-de-passe-du-commis");
   await guestPage.getByRole("button", { name: "Créer mon compte" }).click();
-  await expect(guestPage.getByRole("button", { name: "Bibliotheque fiches" })).toBeVisible();
+  await expect(guestPage.getByRole("button", { name: "Bibliothèque" })).toBeVisible();
   expect(guestPage.url()).not.toContain("invite=");
 
   // Le lien ne sert qu'une fois.

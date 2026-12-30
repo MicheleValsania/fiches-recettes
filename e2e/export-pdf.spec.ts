@@ -35,7 +35,7 @@ for (const [device, use] of [["ordinateur", {}], ["téléphone", { ...phone }]] 
       await setupCategories(account, [{ template: "restaurant" }]);
       await api("/fiches", { token: account.token, body: fiche(`${account.tenantId}-pdf`) });
       await openApp(page, account);
-      await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+      await page.getByRole("button", { name: "Bibliothèque" }).click();
       await page.getByText("Suprême de Poulet").first().click();
       // Texte grossi, comme sur les téléphones réglés ainsi : le PDF ne doit pas en dépendre.
       await page.addStyleTag({ content: ".preview * { font-size: 60px !important; }" });
@@ -54,7 +54,7 @@ for (const [device, use] of [["ordinateur", {}], ["téléphone", { ...phone }]] 
       expect(pdf.length).toBeLessThan(400_000);
 
       // Toute la bibliothèque passe par le même PDF.
-      await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+      await page.getByRole("button", { name: "Bibliothèque" }).click();
       const [zip] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Exporter toutes (PDF ZIP)" }).click()]);
       expect((await readFile(await zip.path())).toString("latin1").match(/%PDF-/g)?.length).toBeGreaterThanOrEqual(1);
       await expect(page.getByRole("status")).toContainText("PDF exportés");
@@ -74,7 +74,7 @@ test("chaque clic se voit : écran actif, message après l'enregistrement, messa
   await expect(nav("Produits")).toHaveCSS("background-color", "rgb(255, 255, 255)");
 
   await nav("Nouvelle fiche").click();
-  await page.getByPlaceholder("Ex: Risotto aux champignons").fill("Test");
+  await page.getByPlaceholder("Ex. : Risotto aux champignons").fill("Test");
   await page.locator('[data-tour="save-fiche"]').click();
   const notice = page.getByRole("status").filter({ hasText: "Fiche enregistrée." });
   await expect(notice).toBeInViewport();

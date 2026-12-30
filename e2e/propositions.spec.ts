@@ -35,7 +35,7 @@ test("propositions : comparer, approuver et valider, refuser ; rien ne change av
 
   // La fiche est ouverte dans l'éditeur ; le menu annonce les propositions.
   await openApp(page, account);
-  await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+  await page.getByRole("button", { name: "Bibliothèque" }).click();
   await page.getByText("Suprême de volaille").first().click();
   await expect(page.locator(".preview .sheet")).toContainText("Cuire à 63 °C, 20 min");
   await page.getByRole("button", { name: "Propositions (2)" }).click();
@@ -57,7 +57,7 @@ test("propositions : comparer, approuver et valider, refuser ; rien ne change av
   await expect(page.getByText("Aucune proposition en attente.")).toBeVisible();
 
   // L'éditeur a relu la fiche : il ne remet pas l'ancienne version.
-  await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+  await page.getByRole("button", { name: "Bibliothèque" }).click();
   await page.getByText("Suprême de volaille").first().click();
   await expect(page.locator(".preview .sheet")).toContainText("Cuire à 68 °C à cœur, 30 min");
   await expect(page.getByTestId("food-safety")).toContainText("Fiche validée");
@@ -71,9 +71,9 @@ test("fiche modifiée ailleurs : la personne choisit quelle version garder", asy
   const data = fiche(`${account.tenantId}-c`, "Risotto");
   await api("/fiches", { token, body: data });
   await openApp(page, account);
-  await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+  await page.getByRole("button", { name: "Bibliothèque" }).click();
   await page.getByText("Risotto").first().click();
-  const title = page.getByPlaceholder("Ex: Risotto aux champignons");
+  const title = page.getByPlaceholder("Ex. : Risotto aux champignons");
   const read = () => api<{ title: string }>(`/fiches/${data.id}`, { token });
 
   // Annuler : la version enregistrée revient à l'écran.
@@ -81,7 +81,7 @@ test("fiche modifiée ailleurs : la personne choisit quelle version garder", asy
   await api("/fiches", { token, body: { ...data, title: "Risotto autre écran" } });
   await title.fill("Risotto à moi");
   page.once("dialog", (dialog) => void dialog.dismiss());
-  await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+  await page.getByRole("button", { name: "Bibliothèque" }).click();
   await expect(page.getByText("Risotto autre écran").first()).toBeVisible();
   expect((await read()).title).toBe("Risotto autre écran");
 
@@ -91,7 +91,7 @@ test("fiche modifiée ailleurs : la personne choisit quelle version garder", asy
   await api("/fiches", { token, body: { ...data, title: "Encore un autre" } });
   await title.fill("Risotto à moi");
   page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+  await page.getByRole("button", { name: "Bibliothèque" }).click();
   // Le titre est déjà dans l'aperçu : on attend que l'éditeur soit fermé, donc l'enregistrement fini.
   await expect(title).toHaveCount(0);
   await expect(page.getByText("Risotto à moi").first()).toBeVisible();

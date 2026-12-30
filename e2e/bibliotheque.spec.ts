@@ -10,16 +10,16 @@ test("bibliothèque : chercher, trier, ouvrir une fiche et revenir sans perdre l
     await api("/fiches", { token: account.token, body: { id: ids[i], title, portions: 1, ingredients: [], steps: [] } });
   }
   await openApp(page, account);
-  await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+  await page.getByRole("button", { name: "Bibliothèque" }).click();
 
   const titles = page.locator(".library-index-row .library-title");
-  await page.getByPlaceholder("Rechercher par titre...").fill("pesto");
+  await page.getByPlaceholder("Rechercher un titre…").fill("pesto");
   await page.locator(".library-actions select").selectOption("alphabetical");
   await expect(titles).toHaveText(["Pesto", "Pesto rosso"]);
 
   await titles.filter({ hasText: "Pesto rosso" }).click();
-  await expect(page.getByPlaceholder("Ex: Risotto aux champignons")).toHaveValue("Pesto rosso");
-  await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
-  await expect(page.getByPlaceholder("Rechercher par titre...")).toHaveValue("pesto");
+  await expect(page.getByPlaceholder("Ex. : Risotto aux champignons")).toHaveValue("Pesto rosso");
+  await page.getByRole("button", { name: "Bibliothèque" }).click();
+  await expect(page.getByPlaceholder("Rechercher un titre…")).toHaveValue("pesto");
   await expect(titles).toHaveText(["Pesto", "Pesto rosso"]);
 });

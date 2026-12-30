@@ -128,7 +128,7 @@ export function LibraryPage({
           <div className="library-list library-list--index">
             {ordered.length === 0 ? (
               <div className="library-empty">
-                {t(lang, archived ? "app.noArchives" : "app.noFiches")}
+                {t(lang, items.length ? "app.noResults" : archived ? "app.noArchives" : "app.noFiches")}
               </div>
             ) : (
               ordered.map((item, idx) => (

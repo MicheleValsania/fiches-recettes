@@ -1,4 +1,5 @@
 import { t, type Lang } from "../i18n";
+import type { GuideSection } from "../utils/guidedPaths";
 
 // Pages statiques (public/legal) : lisibles sans compte et sans JavaScript.
 export const LEGAL_PAGES = {
@@ -13,8 +14,6 @@ export const GUIDE_PATH = "/guide/";
 /** Émis à chaque ouverture du guide (étape « Garder le guide sous la main »). */
 export const GUIDE_OPENED_EVENT = "fiches-recettes:guide-opened";
 const announceGuideOpened = () => window.dispatchEvent(new Event(GUIDE_OPENED_EVENT));
-
-export type GuideSection = "ordre" | "fournisseurs" | "csv" | "unites" | "fiche" | "parametres" | "food-cost" | "export" | "ia" | "aide";
 
 /** Lien vers une section du guide, ouvert dans un nouvel onglet pour ne pas quitter la fiche. */
 export function GuideLink({ lang, section, className = "" }: { lang: Lang; section?: GuideSection; className?: string }) {

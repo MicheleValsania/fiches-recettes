@@ -37,7 +37,7 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 - Nuovo stabilimento dal portale con il codice d'invito globale; persone aggiunte con **inviti nominativi monouso (7 giorni) inviati per e-mail**. Un account = uno stabilimento.
 - Ruoli `owner`, `admin`, `editor`, `viewer` (tabella sotto).
 - Paramètres: nome, punti vendita e categorie, membri, **registro delle operazioni**, **Connecter votre IA** (token personali per il futuro server MCP).
-- Primi passi in 8 tappe, guida d'uso (`/guide/`, anche in Markdown per un'IA), pagine legali.
+- Primi passi in 9 tappe e 5 percorsi guidati per compito (`src/utils/guidedPaths.ts`; un test verifica che i pulsanti citati esistano), guida d'uso (`/guide/`, anche in Markdown per un'IA), pagine legali.
 - Uso da telefono: intestazione, editor e anteprima nella larghezza dello schermo.
 
 ## Ruoli

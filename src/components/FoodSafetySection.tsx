@@ -309,7 +309,7 @@ export default function FoodSafetySection({ fiche, lang, canValidate, busy, onCh
       <h3>{t(lang, "fs.title")}</h3>
       <p className="fs-hint">{t(lang, "fs.subtitle")}</p>
 
-      <h4 className="fs-question">{t(lang, "fs.service")}</h4>
+      <h4 className="fs-question" data-tour="fs-service">{t(lang, "fs.service")}</h4>
       <div className="fs-choices">
         {(["immediate", "advance"] as const).map((service) => (
           <button
@@ -327,7 +327,7 @@ export default function FoodSafetySection({ fiche, lang, canValidate, busy, onCh
 
       {safety.service ? (
         <>
-          <h4 className="fs-question">{t(lang, "fs.controls")}</h4>
+          <h4 className="fs-question" data-tour="fs-controls">{t(lang, "fs.controls")}</h4>
           <p className="fs-hint">{t(lang, "fs.controlsHint")}</p>
           <div className="fs-chips">
             {CONTROL_TYPES.map((type) => (
@@ -342,7 +342,7 @@ export default function FoodSafetySection({ fiche, lang, canValidate, busy, onCh
 
       {safety.service === "advance" ? (
         <>
-          <h4 className="fs-question">{t(lang, "fs.storage")}</h4>
+          <h4 className="fs-question" data-tour="fs-storage">{t(lang, "fs.storage")}</h4>
           <p className="fs-hint">{t(lang, "fs.storageHint")}</p>
           {safety.storage.map(storageCard)}
           <button type="button" className="fs-link" onClick={() => onChange({ ...safety, storage: [...safety.storage, newStorageRule()] })}>
@@ -351,7 +351,7 @@ export default function FoodSafetySection({ fiche, lang, canValidate, busy, onCh
         </>
       ) : null}
 
-      <div className={`fs-end${review === "validated" || missing.length === 0 ? " fs-end--ok" : ""}`} aria-live="polite">
+      <div className={`fs-end${review === "validated" || missing.length === 0 ? " fs-end--ok" : ""}`} aria-live="polite" data-tour="fs-end">
         {review === "validated" && fiche.validation ? (
           <>
             <strong>{t(lang, "fs.validated")}</strong>

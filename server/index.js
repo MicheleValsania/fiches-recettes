@@ -799,7 +799,7 @@ registerMemberRoutes({ route, pool, tenantId, emailService });
 registerMcpTokenRoutes({ route, pool, tenantId });
 
 // Étapes de « Premiers pas » (src/components/OnboardingHub.tsx, ONBOARDING_STEP_IDS).
-const onboardingStepIds = new Set(["example", "supplier", "products", "fiche", "link", "foodcost", "export", "guide"]);
+const onboardingStepIds = new Set(["example", "supplier", "products", "fiche", "link", "foodcost", "hygiene", "export", "guide"]);
 
 route("get", "/api/onboarding", async (req, res) => {
   if (!req.auth?.userId) {

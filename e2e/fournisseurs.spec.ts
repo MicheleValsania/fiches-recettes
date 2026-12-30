@@ -9,16 +9,16 @@ test("fournisseurs : ajouter, chercher, ouvrir puis revenir sans perdre la reche
   await openApp(page, account);
   await page.getByRole("button", { name: "Fournisseurs", exact: true }).click();
 
-  await page.getByPlaceholder("Nouveau fournisseur...").fill("Tropézienne");
-  await page.getByRole("button", { name: "Ajouter fournisseur" }).click();
+  await page.getByPlaceholder("Nom du nouveau fournisseur").fill("Tropézienne");
+  await page.getByRole("button", { name: "Ajouter le fournisseur" }).click();
   const cards = page.locator(".library-card--row");
   await expect(cards.filter({ hasText: "Tropézienne" })).toHaveCount(1);
-  await expect(page.getByPlaceholder("Nouveau fournisseur...")).toHaveValue("");
+  await expect(page.getByPlaceholder("Nom du nouveau fournisseur")).toHaveValue("");
 
-  await page.getByPlaceholder("Rechercher fournisseur...").fill("trop");
+  await page.getByPlaceholder("Rechercher un fournisseur…").fill("trop");
   await expect(cards).toHaveCount(1);
   await cards.getByText("Tropézienne").click();
   await page.getByRole("button", { name: "Retour aux fournisseurs" }).click();
-  await expect(page.getByPlaceholder("Rechercher fournisseur...")).toHaveValue("trop");
+  await expect(page.getByPlaceholder("Rechercher un fournisseur…")).toHaveValue("trop");
   await expect(cards).toHaveCount(1);
 });
