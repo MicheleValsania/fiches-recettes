@@ -20,6 +20,7 @@ import {
   normalizeFoodSafety,
   reviewState,
 } from "../utils/foodSafety";
+import { ALLERGENS } from "../utils/allergens";
 import { controlAction, controlCheck, controlSummary, issueTexts, storageMaxText } from "../utils/foodSafetyText";
 
 type Props = {
@@ -27,6 +28,8 @@ type Props = {
   lang: Lang;
   canValidate: boolean;
   busy: boolean;
+  /** Allergènes des sous-recettes absents de la fiche : rappelés avant de valider, sans bloquer. */
+  missingAllergens: string[];
   onChange: (next: FoodSafety) => void;
   onValidate: () => void;
 };
@@ -65,7 +68,7 @@ function SelectField(props: { label: string; value: string; onChange: (value: st
 }
 
 /** À monter avec key={fiche.id} : les contrôles incomplets s'ouvrent, les autres tiennent sur une ligne. */
-export default function FoodSafetySection({ fiche, lang, canValidate, busy, onChange, onValidate }: Props) {
+export default function FoodSafetySection({ fiche, lang, canValidate, busy, missingAllergens, onChange, onValidate }: Props) {
   const safety = normalizeFoodSafety(fiche.foodSafety) ?? EMPTY;
   const [open, setOpen] = useState<Set<SafetyControlType>>(
     () => new Set(safety.controls.filter((control) => controlIssues(control).length).map((control) => control.type))
@@ -349,6 +352,14 @@ export default function FoodSafetySection({ fiche, lang, canValidate, busy, onCh
             {t(lang, "fs.addStorage")}
           </button>
         </>
+      ) : null}
+
+      {missingAllergens.length ? (
+        <p className="fs-tip">
+          {t(lang, "fs.subRecipeAllergens", {
+            names: ALLERGENS.filter(({ id }) => missingAllergens.includes(id)).map((allergen) => allergen[lang]).join(", "),
+          })}
+        </p>
       ) : null}
 
       <div className={`fs-end${review === "validated" || missing.length === 0 ? " fs-end--ok" : ""}`} aria-live="polite" data-tour="fs-end">

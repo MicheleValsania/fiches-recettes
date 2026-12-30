@@ -18,6 +18,7 @@ import type { GuideSection } from "../utils/guidedPaths";
 const LOW_YIELD_PCT = 30;
 import { localeByLang, t, type Lang } from "../i18n";
 import { listCategories, listFichesFromDb, listSites, type CategoryListItem, type FicheListItem, type Site } from "../utils/db";
+import { compareSubRecipeAllergens } from "../utils/subRecipeAllergens";
 import type { SubRecipeCost } from "../utils/subRecipeCosts";
 import {
   listSupplierProducts,
@@ -84,6 +85,7 @@ export default function FicheForm({
   const [sites, setSites] = useState<Site[]>([]);
   const [productsBySupplier, setProductsBySupplier] = useState<Record<string, SupplierProduct[]>>({});
   const [priceDrafts, setPriceDrafts] = useState<Record<string, { unitPrice: string; unit: string }>>({});
+  const subRecipeAllergens = compareSubRecipeAllergens(fiche, subRecipeCosts);
   const [subRecipeOptions, setSubRecipeOptions] = useState<FicheListItem[]>([]);
 
   useEffect(() => {
@@ -954,7 +956,7 @@ export default function FicheForm({
       <h3 data-tour="allergens">{t(lang, "form.allergens")}</h3>
       <AllergenPicker
         allergens={fiche.allergens}
-        hasSubRecipes={fiche.ingredients.some((line) => line.subFicheId)}
+        subRecipes={subRecipeAllergens}
         lang={lang}
         onChange={(allergens) => set({ allergens })}
       />
@@ -967,6 +969,7 @@ export default function FicheForm({
         lang={lang}
         canValidate={canValidate}
         busy={validating}
+        missingAllergens={subRecipeAllergens.missing.map(({ id }) => id)}
         onChange={(foodSafety) => set({ foodSafety })}
         onValidate={onValidate}
       />

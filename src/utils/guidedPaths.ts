@@ -91,7 +91,7 @@ const COPIES: Record<Lang, Record<GuidedPathId, PathCopy>> = {
         ["Dire combien elle produit", "Dans la fiche de la base, écrivez la quantité produite : par exemple 5 l."],
         ["Enregistrer la base", "Elle devient disponible pour les autres fiches."],
         ["L'ajouter au plat", "Dans la fiche du plat, ajoutez un ingrédient, touchez « Utiliser une sous-recette » et choisissez la base. Écrivez la quantité utilisée."],
-        ["Reprendre ses allergènes", "L'application ne les ajoute pas toute seule : touchez ici ceux de la base."],
+        ["Reprendre ses allergènes", "L'application signale ceux qui manquent, sans les ajouter toute seule. Ajoutez-les ici."],
       ],
     },
     hygiene: {
@@ -142,7 +142,7 @@ const COPIES: Record<Lang, Record<GuidedPathId, PathCopy>> = {
         ["Dire quanto produce", "Nella fiche della base scrivi la quantità prodotta: per esempio 5 l."],
         ["Salvare la base", "Diventa disponibile per le altre fiches."],
         ["Aggiungerla al piatto", "Nella fiche del piatto aggiungi un ingrediente, tocca « Usa una sotto-ricetta » e scegli la base. Scrivi la quantità usata."],
-        ["Riportare i suoi allergeni", "L'applicazione non li aggiunge da sola: tocca qui quelli della base."],
+        ["Riportare i suoi allergeni", "L'applicazione segnala quelli che mancano, senza aggiungerli da sola. Aggiungili qui."],
       ],
     },
     hygiene: {
@@ -193,7 +193,7 @@ const COPIES: Record<Lang, Record<GuidedPathId, PathCopy>> = {
         ["Say how much it makes", "In the base's fiche, enter the quantity produced: for example 5 l."],
         ["Save the base", "It becomes available to the other fiches."],
         ["Add it to the dish", "In the dish's fiche, add an ingredient, tap “Use a sub-recipe” and choose the base. Enter the quantity used."],
-        ["Copy its allergens", "The app does not add them by itself: tap those of the base here."],
+        ["Copy its allergens", "The app points out the missing ones, without adding them itself. Add them here."],
       ],
     },
     hygiene: {

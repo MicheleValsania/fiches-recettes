@@ -1,4 +1,5 @@
 import type { FicheTechnique, IngredientLine } from "../types/fiche.ts";
+import { reviewState } from "./foodSafety.ts";
 import { computeFicheUnitCost, computeFoodCostSummary, parseQtyUnit } from "./costing.ts";
 
 export const MAX_SUB_RECIPE_DEPTH = 5;
@@ -15,6 +16,8 @@ export type SubRecipeCost = {
   complete: boolean;
   /** Lignes de la sous-recette dont le coût manque (ou sous-recettes elles-mêmes incomplètes). */
   missing?: string[];
+  /** Allergènes de la sous-recette lue (utils/subRecipeAllergens.ts) ; absent si elle n'a pas pu l'être. */
+  safety?: { allergens: string[]; validated: boolean; ingredients: IngredientLine[] };
   error?: "missing" | "cycle" | "depth" | "no_yield";
 };
 
@@ -101,6 +104,11 @@ export async function resolveSubRecipeCosts(
       totalCost: summary.total,
       complete: summary.complete && subRecipesComplete && unitCost != null,
       ...(missing.length ? { missing } : {}),
+      safety: {
+        allergens: fiche.allergens ?? [],
+        validated: reviewState(fiche) === "validated",
+        ingredients: fiche.ingredients ?? [],
+      },
       ...(summary.total != null && unitCost == null ? { error: "no_yield" as const } : {}),
     };
     results[ficheId] = result;
