@@ -208,9 +208,9 @@ export function SupplierDetailPage({
         <div className="toolbar-hint missing-codes-hint">{t(lang, "app.missingSupplierCodes", { count: missingCodes })}</div>
       ) : null}
 
-      <div className="library-list supplier-products-list">
+      <div className="library-list supplier-products-list" data-tour="supplier-products">
         {filtered.length === 0 ? (
-          <div className="library-empty">{t(lang, "app.noSupplierProducts")}</div>
+          <div className="library-empty">{t(lang, products.length ? "app.noResults" : "app.noSupplierProducts")}</div>
         ) : (
           filtered.map((product) => (
             <div key={product.id} className="library-card supplier-product">

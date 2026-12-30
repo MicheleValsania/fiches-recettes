@@ -18,11 +18,11 @@ test("une fiche modifiée est enregistrée en changeant d'écran, et une sous-re
   await openApp(page, account);
 
   await page.getByRole("button", { name: "Nouvelle fiche" }).click();
-  await page.getByPlaceholder("Ex: Risotto aux champignons").fill("Plat auto");
-  await page.getByPlaceholder("Ingredient (texte recette)").first().fill("x");
+  await page.getByPlaceholder("Ex. : Risotto aux champignons").fill("Plat auto");
+  await page.getByPlaceholder("Ingrédient, comme dans la recette").first().fill("x");
   await page.getByRole("button", { name: "Utiliser une sous-recette" }).first().click();
   await page.locator(".grid-ingredients-subrecipe select").first().selectOption({ label: "Sauce base" });
-  await page.getByPlaceholder("Quantite").first().fill("200 g");
+  await page.getByPlaceholder("Quantité (ex. 250 g)").first().fill("200 g");
   await expect(page.locator(".foodcost-value")).toContainText("0.50"); // 0,2 kg × 10 €/kg ÷ 4 portions
 
   // Changer d'écran enregistre la fiche.
@@ -32,7 +32,7 @@ test("une fiche modifiée est enregistrée en changeant d'écran, et une sous-re
     .toBe(true);
 
   // Rouverte depuis la bibliothèque, elle a toujours son coût.
-  await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+  await page.getByRole("button", { name: "Bibliothèque" }).click();
   await page.locator(".library-index-row .library-title", { hasText: "Plat auto" }).click();
   await expect(page.locator(".foodcost-value")).toContainText("0.50");
 });

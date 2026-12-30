@@ -35,9 +35,9 @@ test("sur téléphone, éditeur, aperçu et pages tiennent dans la largeur de l'
   await openApp(page, account);
 
   await page.getByRole("button", { name: "Nouvelle fiche" }).click();
-  await page.getByPlaceholder("Ex: Risotto aux champignons").fill("Poke Bowl Riz, Gravlax & Pamplemousse");
-  await page.getByPlaceholder("Ingredient (texte recette)").first().fill("riz de camargue pilaff");
-  await page.getByPlaceholder("Quantite").first().fill("120 g");
+  await page.getByPlaceholder("Ex. : Risotto aux champignons").fill("Poke Bowl Riz, Gravlax & Pamplemousse");
+  await page.getByPlaceholder("Ingrédient, comme dans la recette").first().fill("riz de camargue pilaff");
+  await page.getByPlaceholder("Quantité (ex. 250 g)").first().fill("120 g");
   // Hygiène et conservation, tout ouvert : la partie la plus longue de la fiche.
   const hygiene = page.getByTestId("food-safety");
   await hygiene.getByRole("button", { name: /Préparé à l'avance/ }).click();
@@ -50,7 +50,7 @@ test("sur téléphone, éditeur, aperçu et pages tiennent dans la largeur de l'
   await page.locator(".preview .sheet").scrollIntoViewIfNeeded();
   await expect(page.locator(".topbar")).not.toBeInViewport();
 
-  for (const name of ["Bibliotheque fiches", "Fournisseurs", "Produits", "Paramètres"]) {
+  for (const name of ["Bibliothèque", "Fournisseurs", "Produits", "Paramètres"]) {
     await page.getByRole("button", { name, exact: true }).first().click();
     expect(await overflowing(page), name).toEqual({ page: 0, items: [] });
   }

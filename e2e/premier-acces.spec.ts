@@ -21,6 +21,6 @@ test("inscription par le portail, puis choix des catégories au premier accès",
 
   // La visite guidée démarre après le choix ; on la ferme.
   await page.keyboard.press("Escape");
-  const category = page.locator("label", { hasText: "Categorie" }).locator("select");
+  const category = page.locator("label", { hasText: "Catégorie" }).locator("select");
   await expect(category.locator("optgroup[label='Pizzeria'] option", { hasText: "Pizza rouge" })).toHaveCount(1);
 });

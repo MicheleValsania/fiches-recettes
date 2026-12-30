@@ -28,7 +28,7 @@ test("une fiche importée en JSON est reliée au catalogue de ce compte", async 
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(exported)),
   });
-  await expect(page.getByPlaceholder("Ex: Risotto aux champignons")).toHaveValue("Fiche importée");
+  await expect(page.getByPlaceholder("Ex. : Risotto aux champignons")).toHaveValue("Fiche importée");
   await expect(page.locator(".foodcost-value")).toContainText("0.49"); // 0,1 l × 4,90 €/l
 
   await page.getByRole("button", { name: "Enregistrer" }).click();

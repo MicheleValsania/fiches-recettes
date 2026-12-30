@@ -46,7 +46,7 @@ test("mot de passe oublié : demande du lien, puis nouveau mot de passe et conne
   await page.getByLabel("E-mail professionnel").fill(account.email);
   await page.getByLabel("Mot de passe").fill("nouveau-mot-de-passe-e2e");
   await page.getByRole("button", { name: "Entrer dans votre espace" }).click();
-  await expect(page.getByRole("button", { name: "Bibliotheque fiches" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bibliothèque" })).toBeVisible();
 
   // Le lien ne sert qu'une fois.
   await page.goto(`${APP_URL}/?reset=${token}`);

@@ -11,7 +11,8 @@ import { costIssueText } from "../utils/costIssueText";
 import { findMatch, normalizeName, sameName } from "../utils/nameMatch";
 import AllergenPicker from "./AllergenPicker";
 import FoodSafetySection from "./FoodSafetySection";
-import { GuideLink, type GuideSection } from "./LegalLinks";
+import { GuideLink } from "./LegalLinks";
+import type { GuideSection } from "../utils/guidedPaths";
 
 /** En dessous, le rendement d'un ingrédient est signalé (le coût est divisé par ce %). */
 const LOW_YIELD_PCT = 30;
@@ -384,7 +385,7 @@ export default function FicheForm({
       </div>
 
       <div className="field-row field-row--costing">
-        <label className="field">
+        <label className="field" data-tour="batch-yield">
           <span className="field-label">{t(lang, "form.batchYield")}</span>
           <span className="input-group">
             <input
@@ -950,7 +951,7 @@ export default function FicheForm({
 
       <div className="divider" />
 
-      <h3>{t(lang, "form.allergens")}</h3>
+      <h3 data-tour="allergens">{t(lang, "form.allergens")}</h3>
       <AllergenPicker
         allergens={fiche.allergens}
         hasSubRecipes={fiche.ingredients.some((line) => line.subFicheId)}

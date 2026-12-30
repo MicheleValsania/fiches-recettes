@@ -66,7 +66,7 @@ export function ProductsPage({ lang, locale, products, searchRef, onBack }: Prop
           </div>
         ) : null}
         {filtered.length === 0 ? (
-          <div className="library-empty">{t(lang, "app.noProducts")}</div>
+          <div className="library-empty">{t(lang, products.length ? "app.noResults" : "app.noProducts")}</div>
         ) : (
           filtered.map((product) => (
             <div key={product.id} className="product-index-row">

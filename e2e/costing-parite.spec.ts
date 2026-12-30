@@ -53,9 +53,9 @@ test("parité : le food cost de l'API est celui affiché par l'aperçu", async (
 
   await openApp(page, account);
   for (const fiche of [example, { id: syrup, title: "Sirop citron" }, { id: tart, title: "Granité citron" }]) {
-    await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+    await page.getByRole("button", { name: "Bibliothèque" }).click();
     await page.locator(".library-index-row .library-title", { hasText: fiche.title }).first().click();
-    await expect(page.getByPlaceholder("Ex: Risotto aux champignons")).toHaveValue(fiche.title);
+    await expect(page.getByPlaceholder("Ex. : Risotto aux champignons")).toHaveValue(fiche.title);
 
     const costing = await api<Costing>(`/fiches/${fiche.id}/costing`, { token: account.token });
     const perPortion = costing.food_cost.known_per_portion_ht;
@@ -99,7 +99,7 @@ test("une sous-recette chiffrée en partie rend le coût incomplet, dans l'aper�
   expect(costing.food_cost.incomplete).toEqual([{ name: "Sirop vanille", reason: "sub_recipe", missing: ["Vanille"] }]);
 
   await openApp(page, account);
-  await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+  await page.getByRole("button", { name: "Bibliothèque" }).click();
   await page.locator(".library-index-row .library-title", { hasText: "Granité vanille" }).first().click();
   const partial = page.locator(".preview .foodcost-incomplete");
   await expect(partial.locator("summary")).toHaveText("Coût partiel · 0/1 ingrédients");

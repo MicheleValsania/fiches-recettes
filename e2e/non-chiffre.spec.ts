@@ -13,17 +13,17 @@ test("cocher « Non chiffré » sur l'eau rend le coût complet", async ({ page 
   await openApp(page, account);
 
   await page.getByRole("button", { name: "Nouvelle fiche" }).click();
-  await page.getByPlaceholder("Ex: Risotto aux champignons").fill("Riz test");
-  await page.getByPlaceholder("Ingredient (texte recette)").first().fill("Huile");
-  await page.getByPlaceholder("Quantite").first().fill("100 ml");
+  await page.getByPlaceholder("Ex. : Risotto aux champignons").fill("Riz test");
+  await page.getByPlaceholder("Ingrédient, comme dans la recette").first().fill("Huile");
+  await page.getByPlaceholder("Quantité (ex. 250 g)").first().fill("100 ml");
   await page.getByPlaceholder("Fournisseur", { exact: true }).first().fill("Primeur");
   await page.getByPlaceholder("Fournisseur", { exact: true }).first().blur();
-  await page.getByPlaceholder("Produit fournisseur").first().fill("Huile d'olive");
-  await page.getByPlaceholder("Produit fournisseur").first().blur();
+  await page.getByPlaceholder("Produit du fournisseur").first().fill("Huile d'olive");
+  await page.getByPlaceholder("Produit du fournisseur").first().blur();
 
-  await page.getByRole("button", { name: "+ Ajouter ingredient" }).click();
-  await page.getByPlaceholder("Ingredient (texte recette)").nth(1).fill("Eau");
-  await page.getByPlaceholder("Quantite").nth(1).fill("1 l");
+  await page.getByRole("button", { name: "+ Ajouter un ingrédient" }).click();
+  await page.getByPlaceholder("Ingrédient, comme dans la recette").nth(1).fill("Eau");
+  await page.getByPlaceholder("Quantité (ex. 250 g)").nth(1).fill("1 l");
   await expect(page.getByText("Coût partiel · 1/2 ingrédients")).toBeVisible();
 
   await page.getByLabel("Non chiffré").nth(1).check();

@@ -50,7 +50,7 @@ const copies = {
     readPropose: "Lettura + proposte",
     readProposeOption: "Lettura + proposte",
     proposeHelp:
-      "Con le proposte, l'IA può preparare correzioni delle schede. Nulla viene modificato finché non le approvi in « Proposte ». Prezzi ed eliminazioni restano fuori dalla sua portata.",
+      "Con le proposte, l'IA può preparare correzioni delle fiches. Nulla viene modificato finché non le approvi in « Proposte ». Prezzi ed eliminazioni restano fuori dalla sua portata.",
     duration: "Durata",
     days: "{days} giorni",
     create: "Crea il token",
@@ -155,7 +155,7 @@ export default function McpTokensPanel({ lang }: { lang: Lang }) {
   const canPropose = allowedScopes.includes("propose");
 
   return (
-    <fieldset className="settings-block mcp-tokens-panel">
+    <fieldset className="settings-block mcp-tokens-panel" data-tour="ai-connection">
       <legend>{c.title}</legend>
       <p className="field-help">{c.intro}</p>
       {message ? (

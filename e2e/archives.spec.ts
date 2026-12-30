@@ -10,7 +10,7 @@ test("archiver une fiche, la retrouver dans les archives, la restaurer", async (
     body: { id: "44444444-4444-4444-8444-444444444444", title: "Bobun", portions: 1, ingredients: [], steps: [] },
   });
   await openApp(page, account);
-  await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+  await page.getByRole("button", { name: "Bibliothèque" }).click();
 
   const row = page.locator(".library-index-row", { hasText: "Bobun" });
   await row.getByRole("button", { name: "Archiver" }).click();

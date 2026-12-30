@@ -48,7 +48,7 @@
   <p>
     À la création de votre compte, l'application contient déjà un exemple : le tarif « Fournisseur
     exemple » avec quatre produits, et la fiche « Crème mascarpone (exemple) » qui les utilise.
-    Ouvrez-la depuis <strong>Bibliothèque fiches</strong> pour voir comment tout est relié, puis
+    Ouvrez-la depuis <strong>Bibliothèque</strong> pour voir comment tout est relié, puis
     modifiez-la ou supprimez-la.
   </p>
 
@@ -78,9 +78,9 @@
   </p>
   <ol>
     <li><strong>Le fournisseur</strong> : menu <strong>Fournisseurs</strong>, champ « Nouveau
-      fournisseur », puis « Ajouter fournisseur ».</li>
-    <li><strong>Ses produits</strong> : ouvrez le fournisseur (son « Tarif fournisseur ») et ajoutez
-      chaque produit avec son code, son prix origine et son prix unitaire. Pour beaucoup de produits,
+      fournisseur », puis « Ajouter le fournisseur ».</li>
+    <li><strong>Ses produits</strong> : ouvrez le fournisseur (son tarif) et ajoutez
+      chaque produit avec son code, son prix d'achat et son prix unitaire. Pour beaucoup de produits,
       <a href="#csv">importez un fichier CSV</a>.</li>
     <li><strong>La fiche</strong> : <strong>Nouvelle fiche</strong>, puis titre, catégorie, portions.</li>
     <li><strong>Les ingrédients</strong> : pour chaque ligne, le nom affiché sur la fiche, la
@@ -104,7 +104,7 @@
     <tr><th>Champ</th><th>Ce qu'on y met</th><th>Exemple : crème, bidon de 5 L</th></tr>
     <tr><td>Code fournisseur</td><td>La référence du tarif (utile pour les commandes)</td><td>100001</td></tr>
     <tr><td>Produit</td><td>Le nom tel qu'il apparaît chez le fournisseur</td><td>Crème liquide 35 % – bidon 5 L</td></tr>
-    <tr><td>Prix origine + unité</td><td>Le prix d'achat et son unité</td><td>24,50 – EUR/pz (le bidon)</td></tr>
+    <tr><td>Prix d'achat + unité (« Prix origine » dans le CSV)</td><td>Le prix d'achat et son unité</td><td>24,50 – EUR/pz (le bidon)</td></tr>
     <tr><td>Prix unitaire + unité</td><td>Le prix pour l'unité utilisée dans les fiches</td><td>4,90 – EUR/l</td></tr>
   </table>
   <p>
@@ -114,7 +114,7 @@
   </p>
   <p>
     Un changement de prix est enregistré : le bouton <strong>Historique</strong> de chaque produit
-    montre les prix successifs. Le bouton <strong>PDF commande</strong> imprime la liste des produits
+    montre les prix successifs. Le bouton <strong>Bon de commande (PDF)</strong> imprime la liste des produits
     du fournisseur avec leurs codes.
   </p>
 
@@ -217,7 +217,7 @@ Primeur;Citron jaune;;3,80;kg;3,80;kg</pre>
       <strong>Portions</strong>.</li>
     <li><strong>Prix de vente TTC / portion</strong> et <strong>TVA %</strong> (10 % par défaut,
       restauration sur place) : facultatifs, ils donnent le ratio matière et la marge.</li>
-    <li><strong>Rendement de la recette</strong> : seulement pour une base qui servira de
+    <li><strong>Quantité produite</strong> : seulement pour une base qui servira de
       sous-recette (voir plus bas).</li>
   </ul>
   <p><strong>Chaque ingrédient</strong> occupe deux lignes :</p>
@@ -247,7 +247,7 @@ Primeur;Citron jaune;;3,80;kg;3,80;kg</pre>
   <p>
     <strong>Sous-recettes</strong> (fonds, sauces, pâtes de base). Le bouton <strong>Utiliser une
     sous-recette</strong> remplace le produit par une autre fiche ; son coût vient de cette fiche.
-    Dans la fiche de base, indiquez le <strong>Rendement de la recette</strong> (par exemple 5 l pour
+    Dans la fiche de base, indiquez le <strong>Quantité produite</strong> (par exemple 5 l pour
     un fond) : la sous-recette est alors comptée au litre. Sans rendement, elle est comptée à la portion.
   </p>
   <p>
@@ -258,7 +258,7 @@ Primeur;Citron jaune;;3,80;kg;3,80;kg</pre>
   <p>
     <strong>Enregistrer.</strong> Le bouton <strong>Enregistrer</strong> écrit la fiche dans votre
     espace. En passant à un autre écran ou à une nouvelle fiche, l'application enregistre aussi les
-    modifications en cours. Les fiches enregistrées se retrouvent dans <strong>Bibliothèque fiches</strong>.
+    modifications en cours. Les fiches enregistrées se retrouvent dans <strong>Bibliothèque</strong>.
   </p>
   <p>
     <strong>Archiver.</strong> Un plat de la saison passée, une fiche à reprendre plus tard : le bouton
@@ -416,7 +416,7 @@ Primeur;Citron jaune;;3,80;kg;3,80;kg</pre>
     <tr><td>Importer JSON</td><td>Fiche</td><td>Une copie de la fiche, comme nouvelle fiche</td></tr>
     <tr><td>Exporter toutes (JSON)</td><td>Bibliothèque</td><td>Toutes les fiches dans un seul fichier, prix compris (format 1.1)</td></tr>
     <tr><td>Exporter toutes (PDF ZIP)</td><td>Bibliothèque</td><td>Un PDF par fiche, dans une archive ZIP</td></tr>
-    <tr><td>PDF commande</td><td>Tarif fournisseur</td><td>La liste des produits du fournisseur avec leurs codes</td></tr>
+    <tr><td>Bon de commande (PDF)</td><td>Tarif du fournisseur</td><td>La liste des produits du fournisseur avec leurs codes</td></tr>
   </table>
   <p>
     Une fiche importée garde les noms de ses produits et fournisseurs. Si votre tarif contient les
@@ -502,6 +502,19 @@ une étape par élément de « steps ».</pre>
   </ul>
 
   <h2 id="aide">Compte, sécurité et aide</h2>
+  <h3 id="parcours">Se faire guider dans l'application</h3>
+  <p>
+    Touchez <strong>?</strong> en bas à droite, puis <strong>Parcours guidés</strong>. Choisissez une
+    tâche : l'application montre où toucher, étape par étape, et reste utilisable pendant ce temps.
+  </p>
+  <ul>
+    <li>Compléter un coût partiel</li>
+    <li>Mettre à jour un prix</li>
+    <li>Réutiliser une base ou une sauce</li>
+    <li>Compléter l'hygiène et valider</li>
+    <li>Faire corriger une fiche par votre IA (propriétaire et administrateurs)</li>
+  </ul>
+
   <p>
     Vos données ne sont visibles que par les comptes de votre établissement ; l'aide passe par le
     bouton <strong>Une question ?</strong>.
@@ -545,7 +558,7 @@ une étape par élément de « steps ».</pre>
   </ol>
   <p>
     Exemples de questions : « Pourquoi le coût de ma crème n'apparaît pas ? », « Comment importer le
-    tarif de mon fournisseur ? », « Quelle est la différence entre prix origine et prix unitaire ? ».
+    tarif de mon fournisseur ? », « Quelle est la différence entre prix d'achat et prix unitaire ? ».
   </p>
   <p>
     Une IA peut mal comprendre ou compléter le guide avec des informations sur d'autres logiciels. En

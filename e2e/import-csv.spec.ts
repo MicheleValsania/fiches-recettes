@@ -16,7 +16,7 @@ test("import CSV d'un tarif : fournisseur existant reconnu, nouveau fournisseur 
     "Primeur;Thym citronné;T1;;;12;kg",
   ].join("\n");
   await page.locator('input[type=file][accept=".csv,text/csv"]').setInputFiles({ name: "tarif.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
-  await expect(page.getByText("Import termine: 2 produits (2 fournisseurs).")).toBeVisible();
+  await expect(page.getByText("Import terminé : 2 produits (2 fournisseurs).")).toBeVisible();
 
   const suppliers = await api<Array<{ id: string; name: string }>>("/suppliers", { token: account.token });
   expect(suppliers.map((s) => s.name).filter((n) => !/exemple/i.test(n)).sort()).toEqual(["Primeur", "Sysco"]); // + fournisseur d'exemple

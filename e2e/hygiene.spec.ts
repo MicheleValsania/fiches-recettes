@@ -13,7 +13,7 @@ test("hygiène et conservation : pizza en un geste, tajine complété, modificat
 
   // Pizza : servie tout de suite, rien à contrôler.
   await page.getByRole("button", { name: "Nouvelle fiche" }).click();
-  await page.getByPlaceholder("Ex: Risotto aux champignons").fill("Pizza Margherita");
+  await page.getByPlaceholder("Ex. : Risotto aux champignons").fill("Pizza Margherita");
   await page.getByRole("button", { name: "Gluten", exact: true }).click();
   await expect(validate).toBeDisabled();
   await press(/Tout de suite/).click();
@@ -30,7 +30,7 @@ test("hygiène et conservation : pizza en un geste, tajine complété, modificat
 
   // Tajine : préparé à l'avance.
   await page.getByRole("button", { name: "Nouvelle fiche" }).click();
-  await page.getByPlaceholder("Ex: Risotto aux champignons").fill("Tajine d'agneau");
+  await page.getByPlaceholder("Ex. : Risotto aux champignons").fill("Tajine d'agneau");
   await press(/Préparé à l'avance/).click();
   await press("Cuisson").click();
   await press("Refroidissement").click();
@@ -55,7 +55,7 @@ test("hygiène et conservation : pizza en un geste, tajine complété, modificat
   await expect(sheet).toContainText("3 °C maximum, 8 jours");
 
   // Relue depuis la bibliothèque : toujours validée, contrôles fermés.
-  await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+  await page.getByRole("button", { name: "Bibliothèque" }).click();
   await page.getByText("Tajine d'agneau").first().click();
   await expect(hygiene).toContainText("Fiche validée");
   await expect(press(/90 °C à cœur/)).toBeVisible();
@@ -72,12 +72,12 @@ test("une ancienne fiche garde ses données et signale l'allergène illisible", 
   };
   await api("/fiches", { token: account.token, body: old });
   await openApp(page, account);
-  await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+  await page.getByRole("button", { name: "Bibliothèque" }).click();
   await page.getByText("Suprême").first().click();
   await expect(page.locator(".preview .sheet")).not.toContainText("Suggestions");
   await expect(page.getByRole("button", { name: "Poissons", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Retirer A verifier" }).click();
-  await page.getByRole("button", { name: "Bibliotheque fiches" }).click();
+  await page.getByRole("button", { name: "Bibliothèque" }).click();
   await expect
     .poll(async () => (await api<{ allergens: string[] }>("/fiches/supreme-2026", { token: account.token })).allergens)
     .toEqual(["poisson", "Poisson"]);

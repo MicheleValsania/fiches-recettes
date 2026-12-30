@@ -10,27 +10,27 @@ test("fournisseur, produit, fiche reliée : le food cost apparaît, une unité i
   // Fournisseur et produit par l'interface.
   await page.getByRole("button", { name: "Fournisseurs" }).click();
   await page.getByPlaceholder("Nouveau fournisseur").fill("Primeur E2E");
-  await page.getByRole("button", { name: "Ajouter fournisseur" }).click();
+  await page.getByRole("button", { name: "Ajouter le fournisseur" }).click();
   await page.getByText("Primeur E2E").first().click();
-  await page.getByPlaceholder("Produit...", { exact: true }).fill("Crème liquide 35 %");
+  await page.getByPlaceholder("Nom du produit", { exact: true }).fill("Crème liquide 35 %");
   await page.getByPlaceholder("Prix unitaire").first().fill("4.90");
   await page.locator(".supplier-add select").last().selectOption("l");
-  await page.getByRole("button", { name: "Ajouter produit" }).click();
+  await page.getByRole("button", { name: "Ajouter le produit" }).click();
   await expect(page.locator("input[value='Crème liquide 35 %']")).toHaveCount(1);
 
   // Fiche reliée au produit.
   await page.getByRole("button", { name: "Nouvelle fiche" }).click();
-  await page.getByPlaceholder("Ex: Risotto aux champignons").fill("Crème test");
-  await page.getByPlaceholder("Ingredient (texte recette)").first().fill("Crème");
-  await page.getByPlaceholder("Quantite").first().fill("500 ml");
+  await page.getByPlaceholder("Ex. : Risotto aux champignons").fill("Crème test");
+  await page.getByPlaceholder("Ingrédient, comme dans la recette").first().fill("Crème");
+  await page.getByPlaceholder("Quantité (ex. 250 g)").first().fill("500 ml");
   await page.getByPlaceholder("Fournisseur", { exact: true }).first().fill("Primeur E2E");
   await page.getByPlaceholder("Fournisseur", { exact: true }).first().blur();
-  await page.getByPlaceholder("Produit fournisseur").first().fill("Crème liquide 35 %");
-  await page.getByPlaceholder("Produit fournisseur").first().blur();
+  await page.getByPlaceholder("Produit du fournisseur").first().fill("Crème liquide 35 %");
+  await page.getByPlaceholder("Produit du fournisseur").first().blur();
   await expect(page.locator(".foodcost-value")).toContainText("0.61"); // 0,5 l × 4,90 €/l = 2,45 €, pour 4 portions par défaut
 
   // Poids au lieu de volume : pas de coût, et la raison sous la ligne.
-  await page.getByPlaceholder("Quantite").first().fill("0,5 kg");
+  await page.getByPlaceholder("Quantité (ex. 250 g)").first().fill("0,5 kg");
   await expect(page.locator(".ingredient-warning")).toContainText("unités incompatibles");
 
   // Enregistrée en base avec le lien vers le produit.

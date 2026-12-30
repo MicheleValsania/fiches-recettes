@@ -4,7 +4,8 @@ import "./App.css";
 import "./print.css";
 
 import type { FicheTechnique, IngredientLine } from "./types/fiche";
-import { normalizeFoodSafety, safetyFingerprint } from "./utils/foodSafety";
+import { foodSafetyIssues, normalizeFoodSafety, safetyFingerprint } from "./utils/foodSafety";
+import type { PathScreen } from "./utils/guidedPaths";
 import FicheForm from "./components/FicheForm";
 import Notice, { type NoticeState } from "./components/Notice";
 import FichePreview from "./components/FichePreview";
@@ -376,7 +377,11 @@ export default function App() {
     };
   }, [apiSession]);
 
-  const showEditorForTour = useCallback(() => setView("editor"), []);
+  // Visites guidées : ouvre l'écran de l'étape. Les Paramètres passent par l'enregistrement automatique.
+  const showScreenForTour = (screen: PathScreen) => {
+    if (screen === "settings") void onOpenSettings();
+    else setView("editor");
+  };
 
   useEffect(() => {
     if (!apiSession) {
@@ -434,6 +439,13 @@ export default function App() {
     // completeOnboardingStep lit l'état à jour par référence.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isExampleFiche, onboardingLoaded]);
+
+  // Étape « hygiène » : plus rien ne manque sur une fiche de l'utilisateur (valider reste réservé aux responsables).
+  const hygieneComplete = !isExampleFiche && foodSafetyIssues(fiche).length === 0;
+  const onHygieneComplete = useEffectEvent(() => completeOnboardingStep("hygiene"));
+  useEffect(() => {
+    if (hygieneComplete && onboardingLoaded) onHygieneComplete();
+  }, [hygieneComplete, onboardingLoaded]);
 
   const onGuideOpened = useEffectEvent(() => completeOnboardingStep("guide"));
   useEffect(() => {
@@ -1392,7 +1404,7 @@ export default function App() {
                 onChange={(e) => setLang(e.target.value as Lang)}
               >
                 <option value="en">English</option>
-                <option value="fr">Francais</option>
+                <option value="fr">Français</option>
                 <option value="it">Italiano</option>
               </select>
             </div>
@@ -1474,6 +1486,7 @@ export default function App() {
 
           {proposalCount > 0 || view === "proposals" ? (
             <button
+              data-tour="proposals"
               className={`btn btn-outline nav-btn ${view === "proposals" ? "nav-btn--active" : ""}`}
               aria-current={view === "proposals" ? "page" : undefined}
               onClick={() => void onOpenProposals()}
@@ -1568,24 +1581,6 @@ export default function App() {
 
           ) : null}
         </div>
-
-        {view !== "editor" && view !== "settings" ? (
-          <div className="toolbar-hint">
-            {t(lang, "app.mode")}:{" "}
-            <span className="mode-pill">
-              {view === "library"
-                ? t(lang, "app.mode.library")
-                : view === "suppliers"
-                  ? t(lang, "app.mode.suppliers")
-                  : view === "products"
-                    ? t(lang, "app.mode.products")
-                    : view === "proposals"
-                    ? t(lang, "app.mode.proposals")
-                    : t(lang, "app.mode.supplierDetail")}
-            </span>
-          </div>
-        ) : null}
-
       </header>
 
       <Notice lang={lang} notice={notice} busy={dbBusy} onClose={closeNotice} />
@@ -1763,7 +1758,8 @@ export default function App() {
           progress={onboarding}
           autoStart={Boolean(apiSession?.user) && !onboarding.tourSeen && !needsCategorySetup}
           onChange={updateOnboarding}
-          onShowEditor={showEditorForTour}
+          canManage={Boolean(tenantSettings?.canManage)}
+          onShowScreen={showScreenForTour}
         />
       ) : null}
     </div>
