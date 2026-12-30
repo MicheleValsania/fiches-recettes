@@ -77,7 +77,7 @@ Applicazione web **multi-tenant in produzione** per fiches tecniche, fornitori, 
 - Migrazioni versionate.
 
 **Prodotto**
-- Una modifica in una sotto-ricetta (allergeni compresi) non fa decadere la validazione dei piatti che la usano.
+- Una modifica in una sotto-ricetta non fa decadere la validazione dei piatti che la usano. Un allergene mancante è segnalato aprendo il piatto (`src/utils/subRecipeAllergens.ts`), non in biblioteca, nel PDF o via API.
 - Allergeni non dedotti dai prodotti; nessuna conversione peso ↔ volume (densità).
 - Nessuna gestione di stock, ordini o vendite (fuori perimetro: [`00_PRODUCT_SCOPE.md`](00_PRODUCT_SCOPE.md)).
 

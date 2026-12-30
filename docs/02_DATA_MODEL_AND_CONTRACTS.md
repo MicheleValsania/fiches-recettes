@@ -36,6 +36,8 @@ Known limit: a change inside a sub-recipe does not affect the dishes that use it
 ## Allergens
 `allergens` stays a list of texts. The app writes the French name of one of the 14 allergens. Older free texts are
 recognised when possible; the others are shown as an error and block the validation. Nothing is rewritten silently.
+The editor compares them with those of the sub-recipes, all levels (`src/utils/subRecipeAllergens.ts`): it warns, it
+never adds one and never blocks the validation. A base that is not validated is listed as "to check".
 
 ## `revision` and proposals
 `fiches.revision` is a column, not part of the stored data. It increases on every save and on every applied proposal,

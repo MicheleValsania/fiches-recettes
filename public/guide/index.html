@@ -251,6 +251,12 @@ Primeur;Citron jaune;;3,80;kg;3,80;kg</pre>
     un fond) : la sous-recette est alors comptée au litre. Sans rendement, elle est comptée à la portion.
   </p>
   <p>
+    <strong>Allergènes des sous-recettes.</strong> Si une base contient un allergène absent du plat, la
+    fiche du plat l'indique, avec le nom de la base et un bouton pour l'ajouter. Les bases pas encore
+    validées, ou saisies comme produit du fournisseur « Interne », sont listées « à vérifier » : l'absence
+    d'avertissement ne suffit pas pour elles. L'avertissement n'empêche pas de valider.
+  </p>
+  <p>
     <strong>Le reste de la fiche</strong> : procédure (une étape par case), matériel, allergènes (les
     14 allergènes à déclarer, à cocher), <a href="#hygiene">hygiène et conservation</a>, notes. Ces champs
     n'entrent pas dans le calcul.
@@ -304,7 +310,8 @@ Primeur;Citron jaune;;3,80;kg;3,80;kg</pre>
     <strong>Valider la fiche.</strong> Quand rien ne manque, le propriétaire ou un administrateur valide : son
     nom et la date restent sur la fiche. Si les ingrédients, les étapes, les allergènes ou les contrôles
     changent, elle redevient « à vérifier ». Un changement de prix ou de fournisseur n'y touche pas. Un
-    changement dans une sous-recette n'est pas signalé : relisez aussi les plats qui l'utilisent.
+    changement dans une sous-recette ne retire pas la validation des plats qui l'utilisent ; un allergène
+    ajouté dans la sous-recette est signalé quand vous ouvrez le plat.
   </p>
   <p>
     L'application aide à écrire vos consignes ; elle ne certifie pas votre conformité. Les valeurs, les
@@ -494,8 +501,8 @@ une étape par élément de « steps ».</pre>
   <ul>
     <li>Pas de conversion entre poids et volume (pas de densité par produit).</li>
     <li>Un compte n'ouvre qu'un seul établissement : il faut une adresse e-mail par établissement.</li>
-    <li>Les allergènes sont cochés à la main sur chaque fiche ; ils ne sont déduits ni des produits, ni des
-      sous-recettes.</li>
+    <li>Les allergènes sont cochés à la main sur chaque fiche ; ils ne sont pas déduits des produits.
+      Ceux des sous-recettes sont signalés s'ils manquent, jamais ajoutés tout seuls.</li>
     <li>Pas d'étiquettes : la durée de conservation est écrite sur la fiche, mais rien n'est imprimé pour les
       bacs.</li>
     <li>Pas de suivi des stocks, des commandes ni des ventes.</li>
