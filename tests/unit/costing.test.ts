@@ -168,6 +168,10 @@ test("explains why an ingredient has no cost", () => {
   assert.equal(ingredientCostIssue(priced("500 ml", "l")), null);
   assert.equal(ingredientCostIssue(priced("2", "pc")), null);
   assert.deepEqual(ingredientCostIssue(priced("500", "l")), { code: "missingUnit", priceUnit: "l" });
+  // Prix à la pièce : « 0.03 » sans unité n'est pas 0,03 pièce, mais « 0.5 pc » reste valable.
+  assert.deepEqual(ingredientCostIssue(priced("0.03", "pc")), { code: "missingUnit", priceUnit: "pc" });
+  assert.equal(computeIngredientCost(priced("0.03", "pc")), null);
+  assert.equal(ingredientCostIssue(priced("0.5 pc", "pc")), null);
   assert.deepEqual(ingredientCostIssue(priced("2 cs", "l")), {
     code: "unknownUnit",
     qtyUnit: "cs",

@@ -142,6 +142,8 @@ export function qtyInPriceUnit(parsed: ParsedQty, unitPriceUnit: IngredientLine[
   }
 
   if (unitPriceUnit === "pc") {
+    // « 1 » sans unité = 1 pièce, mais « 0.03 » sans unité peut être un poids : à préciser.
+    if (!parsed.unit && !parsed.unknownUnit && !Number.isInteger(parsed.value)) return null;
     if (!parsed.unit || parsed.unit === "pc") return parsed.value;
     return null;
   }
